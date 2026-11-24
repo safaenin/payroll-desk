@@ -1362,7 +1362,23 @@ code {
   max-width: 900px;
 }
 .advance-editor {
-  margin-top: 24px;
+  width: 680px;
+}
+.advance-editor .settings-body {
+  padding: 0;
+}
+.advance-editor .employee-picker {
+  min-width: 0;
+  margin-bottom: 16px;
+}
+.advance-editor .employee-picker > label {
+  margin-bottom: 6px;
+}
+.advance-editor .employee-picker-trigger {
+  min-height: 44px;
+}
+.advance-editor .employee-picker-panel input {
+  margin-top: 0;
 }
 .advance-editor label {
   display: block;
@@ -3558,4 +3574,28 @@ input[type='number']::-webkit-outer-spin-button {
 }
 .payroll-compact-actions .text-button {
   padding: 6px 0;
+}
+
+.advance-editor .section-heading {
+  padding: 0;
+  margin-bottom: 24px;
+}
+.advance-editor .form-grid {
+  align-items: start;
+}
+.advance-editor .employee-picker {
+  margin-top: 0;
+}
+.advance-editor label {
+  display: flex;
+  flex-direction: column;
+  font-weight: 500;
+}
+.advance-editor input[type='month'] {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #dce3dc;
+  border-radius: 7px;
+  padding: 10px 12px;
+  min-height: 42px;
 }

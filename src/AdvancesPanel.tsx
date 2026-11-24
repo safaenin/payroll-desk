@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import EmployeePicker from './EmployeePicker';
+import { useEffect, useRef, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import { money, type State } from './domain';
 import { recovered, saveAdvance, type Advance, type Installment } from './advances';
@@ -12,6 +13,10 @@ type Props = {
 export default function Advances({ state, busy, month, save }: Props) {
   const [editing, setEditing] = useState<Advance | null | undefined>(),
     [error, setError] = useState('');
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (editing !== undefined) dialog.current?.showModal();
+  }, [editing]);
   const advances = state.advances ?? [];
   const issued = advances.reduce((n, a) => n + a.amount, 0),
     collected = advances.reduce((n, a) => n + recovered(state, a.id), 0);
@@ -163,15 +168,23 @@ export default function Advances({ state, busy, month, save }: Props) {
         )}
       </section>
       {editing !== undefined && (
-        <section
-          className="panel advance-editor"
-          aria-label={editing ? 'Edit advance schedule' : 'Record advance'}
+        <dialog
+          ref={dialog}
+          className="modal advance-editor"
+          aria-labelledby="advance-dialog-title"
+          onCancel={(event) => {
+            if (busy) event.preventDefault();
+          }}
+          onClose={() => setEditing(undefined)}
         >
           <div className="section-heading">
-            <h2>{editing ? 'Edit recovery schedule' : 'Record a paid advance'}</h2>
+            <h2 id="advance-dialog-title">
+              {editing ? 'Edit recovery schedule' : 'Record a paid advance'}
+            </h2>
             <button
               className="icon-button"
               aria-label="Close advance form"
+              disabled={busy}
               onClick={() => setEditing(undefined)}
             >
               <X size={18} />
@@ -199,7 +212,7 @@ export default function Advances({ state, busy, month, save }: Props) {
               }
             }}
           />
-        </section>
+        </dialog>
       )}
     </>
   );
@@ -228,6 +241,7 @@ function AdvanceForm({
   const [installmentMonth, setInstallmentMonth] = useState(''),
     [installmentAmount, setInstallmentAmount] = useState(''),
     [scheduleError, setScheduleError] = useState('');
+  const [employeeCode, setEmployeeCode] = useState(advance?.code ?? '');
   const total = schedule.reduce((n, i) => n + i.amount, 0);
   return (
     <form
@@ -240,7 +254,7 @@ function AdvanceForm({
             ? { ...advance, schedule }
             : {
                 id: crypto.randomUUID(),
-                code: String(data.get('employee')),
+                code: employeeCode,
                 amount: Math.round(amount * 100),
                 paidOn: String(data.get('paidOn')),
                 reference: String(data.get('reference')).trim(),
@@ -252,22 +266,15 @@ function AdvanceForm({
       }}
     >
       <div className="form-grid">
-        <label>
-          Employee
-          <select
-            name="employee"
-            required
-            disabled={Boolean(advance)}
-            defaultValue={advance?.code ?? ''}
-          >
-            <option value="">Select employee</option>
-            {state.employees.map((e) => (
-              <option value={e.code} key={e.code}>
-                {e.name} · {e.code}
-              </option>
-            ))}
-          </select>
-        </label>
+        <EmployeePicker
+          employees={state.employees}
+          value={employeeCode}
+          disabled={Boolean(advance) || busy}
+          onChange={setEmployeeCode}
+          allowAll={false}
+          ariaLabel="Select advance employee"
+          placeholder="Select an employee"
+        />
         <label>
           Advance paid (₹)
           <input
@@ -396,7 +403,7 @@ function AdvanceForm({
           {error || scheduleError}
         </div>
       )}
-      <button className="primary" disabled={busy}>
+      <button className="primary" disabled={busy || !employeeCode}>
         {advance ? 'Save recovery schedule' : 'Save advance'}
       </button>
     </form>

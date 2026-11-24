@@ -7,7 +7,13 @@ export default function EmployeePicker({
   value,
   disabled,
   onChange,
+  allowAll = true,
+  ariaLabel = 'Select document employee',
+  placeholder = 'Select an employee to upload or view documents',
 }: {
+  allowAll?: boolean;
+  ariaLabel?: string;
+  placeholder?: string;
   employees: Employee[];
   value: string;
   disabled: boolean;
@@ -22,7 +28,8 @@ export default function EmployeePicker({
   const matches = employees.filter((e) =>
     `${e.name} ${e.code}`.toLowerCase().includes(query.trim().toLowerCase()),
   );
-  const options = query.trim() ? matches : [{ code: '', name: 'All employees' }, ...matches];
+  const options =
+    query.trim() || !allowAll ? matches : [{ code: '', name: 'All employees' }, ...matches];
   function choose(code: string) {
     onChange(code);
     setOpen(false);
@@ -41,7 +48,7 @@ export default function EmployeePicker({
         ref={trigger}
         type="button"
         className="employee-picker-trigger"
-        aria-label="Select document employee"
+        aria-label={ariaLabel}
         aria-expanded={open}
         aria-controls={`${id}-panel`}
         disabled={disabled}
@@ -58,7 +65,7 @@ export default function EmployeePicker({
               <small>{selected.code}</small>
             </>
           ) : (
-            'Select an employee to upload or view documents'
+            placeholder
           )}
         </span>
         <ChevronDown size={17} />
