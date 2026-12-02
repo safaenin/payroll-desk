@@ -1,3 +1,4 @@
+import { sameEmployee } from './employeeIdentity';
 import { AlertTriangle, CheckCircle2, FileText } from 'lucide-react';
 import { type Employee, type State, monthDates, rateLabel } from './domain';
 import { activeDocuments, DOCUMENT_TYPES } from './documents';
@@ -21,7 +22,7 @@ export default function EmployeeDetail({ employee, state }: { employee: Employee
     .find((r) => r.from <= today);
   const rows = state.attendance.filter((r) => r.code === employee.code && r.date.startsWith(month));
   const { counts, payable } = attendanceCounts(rows, month);
-  const files = activeDocuments(state).filter((f) => f.code === employee.code);
+  const files = activeDocuments(state).filter((f) => sameEmployee(state, f.code, employee.code));
   const missingFields = [
     !employee.name.trim() && 'Full name',
     !employee.code.trim() && 'Employee code',
@@ -66,6 +67,22 @@ export default function EmployeeDetail({ employee, state }: { employee: Employee
           </p>
         </div>
       </div>
+      {!!state.mergedEmployees?.some((e) => sameEmployee(state, e.code, employee.code)) && (
+        <section>
+          <h3>Previous employee codes</h3>
+          <p>
+            Attendance imports using these codes link to this employee. Historical payroll and
+            payments keep their original codes.
+          </p>
+          {state.mergedEmployees
+            .filter((e) => sameEmployee(state, e.code, employee.code))
+            .map((e) => (
+              <p key={e.code}>
+                <strong>{e.code}</strong> · {e.mergeReason} · {e.mergedAt?.slice(0, 10)}
+              </p>
+            ))}
+        </section>
+      )}
       <section>
         <h3>Employee details</h3>
         <dl className="employee-detail-fields">

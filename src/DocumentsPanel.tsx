@@ -1,3 +1,4 @@
+import { sameEmployee } from './employeeIdentity';
 import EmployeePicker from './EmployeePicker';
 import DocumentUploadProgress, { type UploadProgress } from './DocumentUploadProgress';
 import { useEffect, useRef, useState } from 'react';
@@ -45,7 +46,7 @@ export default function DocumentsPanel({
   const input = useRef<HTMLInputElement>(null);
   const employee = state.employees.find((e) => e.code === code);
   const files = activeDocuments(state)
-    .filter((f) => !code || f.code === code)
+    .filter((f) => !code || sameEmployee(state, f.code, code))
     .slice()
     .sort((a, b) =>
       (b.effectiveDate || b.uploadedAt).localeCompare(a.effectiveDate || a.uploadedAt),
@@ -201,8 +202,8 @@ export default function DocumentsPanel({
                     setUploadProgress({
                       name: pendingLink.name,
                       employee:
-                        state.employees.find((e) => e.code === pendingLink.code)?.name ??
-                        pendingLink.code,
+                        state.employees.find((e) => sameEmployee(state, e.code, pendingLink.code))
+                          ?.name ?? pendingLink.code,
                       stage: 'link',
                     });
                     try {
@@ -278,7 +279,10 @@ export default function DocumentsPanel({
             {files.map((f) => (
               <tr key={f.id}>
                 <td>
-                  <strong>{state.employees.find((e) => e.code === f.code)?.name ?? f.code}</strong>
+                  <strong>
+                    {state.employees.find((e) => sameEmployee(state, e.code, f.code))?.name ??
+                      f.code}
+                  </strong>
                   <small>{f.code}</small>
                 </td>
                 <td>
@@ -326,8 +330,9 @@ export default function DocumentsPanel({
           <h3>Delete this document?</h3>
           <p>
             <strong>{deleteTarget.name}</strong> ·{' '}
-            {state.employees.find((e) => e.code === deleteTarget.code)?.name ?? deleteTarget.code} (
-            {deleteTarget.code}) ·{' '}
+            {state.employees.find((e) => sameEmployee(state, e.code, deleteTarget.code))?.name ??
+              deleteTarget.code}{' '}
+            ({deleteTarget.code}) ·{' '}
             {DOCUMENT_TYPES.find((t) => t.id === deleteTarget.documentType)?.label ??
               'Unclassified'}
           </p>
@@ -351,7 +356,7 @@ export default function DocumentsPanel({
         .filter((d) => d.status === 'pending')
         .map((d) => {
           const file = state.files.find((f) => f.id === d.id);
-          if (!file || (code && file.code !== code)) return null;
+          if (!file || (code && !sameEmployee(state, file.code, code))) return null;
           return (
             <div className="history-row" key={d.id}>
               <div>

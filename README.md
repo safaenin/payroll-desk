@@ -356,3 +356,15 @@ Select a date on or before today to add or correct attendance. Review status, pa
 All existing and new attendance-based monthly salary rates are capped automatically, regardless of role or the legacy cappedMonthly flag. Choose Monthly salary — attendance based, capped in the wage editor. Base pay is monthly amount × payable days ÷ min(configured divisor, calendar days), capped at the monthly amount for a single rate. For ₹13,000 ÷ 26, 26, 27 or 28 payable days pay ₹13,000 base; 25 days pay ₹12,500. Bonuses and deductions apply afterward; attendance counts are never truncated. Fully attended short months also pay the full monthly salary.
 
 For dated monthly wage changes, earnings retain their dated rates. If their combined payable-day/divisor fractions exceed one salary-month, monthly earnings are proportionally scaled to one salary-month rather than granting a separate full cap for each wage entry. Pure daily wages have no monthly amount to cap and keep their daily-rate calculation; configure a monthly amount and divisor for staff who should have a monthly ceiling. Attendance-independent fixed salaries are unchanged. Previously approved payroll remains unchanged until explicitly revised.
+
+### Merge an employee whose code changed
+
+In **Employees → Merge records**, select the previous profile and the current profile. The current profile's code becomes the attendance import identity. Choose which profile supplies the name, bank type and employment status, select attendance reports or manual attendance, and enter a reason. Review the summary and confirm that both profiles belong to the same person before saving.
+
+- Old codes remain linked and searchable. Imported attendance under either code reaches the current profile.
+- Wage histories and document checklists are combined. Matching attendance dates count once; conflicting attendance, wages, employment histories, salary adjustments or two approved payroll entries in the same month block the merge for review.
+- Previously entered manual attendance stays protected from imports. Existing approved payroll, payment, advance and Drive-file records retain their original codes and IDs. Balances, recovery schedules and document checklists resolve those codes to the merged employee.
+- The previous profiles and merge reasons remain as identity/audit records, hidden from the ordinary directory. Employee details show previous codes. Attendance changes have before/after audit entries.
+- Saving is one revision-checked Firestore transaction. A stale session or validation error cannot leave a partial merge. Existing Firestore rules support this operation.
+- Recheck affected month-end attendance coverage. Approved salaries change only through the explicit payroll revision workflow. There is no automatic undo operation for a merge.
+- Existing Drive files keep their folders. The existing document organization action can move linked files into the current employee folder without changing file IDs.

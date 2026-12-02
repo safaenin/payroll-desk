@@ -204,3 +204,54 @@ it('keeps invoices if Drive is disconnected or the workspace revision changed', 
   await expect(s.deleteExpense(stale, 'invoice', () => {})).rejects.toThrow('Records changed');
   expect(memory.docs.has('owners/owner/businessExpenses/invoice')).toBe(true);
 });
+
+it('atomically persists merges, hides the previous profile after reload and preserves immutable records', async () => {
+  const storage = await import('./storage');
+  const { mergeEmployees } = await import('./employeeMerge');
+  memory.docs.set('owners/owner/payments/historical', {
+    id: 'historical',
+    code: 'target',
+    month: '2026-09',
+    amount: 100,
+    date: '2026-10-08',
+    reference: 'ref',
+  });
+  const initial = await storage.loadCloud();
+  const next = mergeEmployees(initial, 'target', 'other', 'target', 'Changed code');
+  await storage.saveCloud(initial, next);
+  const restored = await storage.loadCloud();
+  expect(restored.employees.map((e) => e.code)).toEqual(['other']);
+  expect(restored.mergedEmployees?.[0].code).toBe('target');
+  expect(restored.payments).toEqual(initial.payments);
+  expect(memory.docs.get('owners/owner/employees/target').mergedInto).toBe('other');
+  await expect(storage.saveCloud(initial, next)).rejects.toThrow('Another session');
+  await storage.startEmployeeDeletion(restored, 'other');
+  const deleted = await storage.finishEmployeeDeletion(() => {});
+  expect(deleted.employees).toHaveLength(0);
+  expect(deleted.mergedEmployees).toHaveLength(0);
+  expect(deleted.payments).toHaveLength(0);
+});
+
+it('retains linked-code cleanup across deletion batches after alias profiles are removed', async () => {
+  const storage = await import('./storage');
+  const { mergeEmployees } = await import('./employeeMerge');
+  for (let i = 0; i < 410; i++)
+    memory.docs.set('owners/owner/payments/merge-' + i, {
+      id: 'merge-' + i,
+      code: 'target',
+      month: '2026-09',
+      amount: 1,
+      date: '2026-10-08',
+      reference: String(i),
+    });
+  const initial = await storage.loadCloud();
+  const saved = await storage.saveCloud(
+    initial,
+    mergeEmployees(initial, 'target', 'other', 'target', 'New code'),
+  );
+  await storage.startEmployeeDeletion(saved, 'other');
+  const cleaned = await storage.finishEmployeeDeletion(() => {});
+  expect(cleaned.payments).toHaveLength(0);
+  expect(cleaned.mergedEmployees).toHaveLength(0);
+  expect(cleaned.employees).toHaveLength(0);
+});

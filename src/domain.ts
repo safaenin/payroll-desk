@@ -1,3 +1,4 @@
+import { employeeCode, sameEmployee } from './employeeIdentity';
 import { employedOn, employedInMonth, type EmployeeExit } from './employment';
 import { roleEarnsBonus, DEFAULT_BONUS_EXCLUSIONS } from './bonusRoles';
 import type { WageCorrection } from './wages';
@@ -18,6 +19,10 @@ export type Rate = {
   divisor?: number;
 };
 export type Employee = {
+  mergedInto?: string;
+  mergedAt?: string;
+  mergeReason?: string;
+  mergeTargetBefore?: Employee;
   bankType?: 'SBI' | 'OTHER' | 'NONE';
   exits?: EmployeeExit[];
   wageCorrections?: WageCorrection[];
@@ -116,6 +121,7 @@ export type ImportLog = {
   revisions: { before: Attendance; after: Attendance }[];
 };
 export type State = {
+  mergedEmployees?: Employee[];
   attendanceBonusExclusions?: string[];
   attendanceBonusExactMatch?: boolean;
   revision: number;
@@ -392,6 +398,7 @@ export function calculate(state: State, month: string): Line[] {
     });
 }
 export function mergeAttendance(state: State, incoming: Attendance[], name: string): State {
+  incoming = incoming.map((row) => ({ ...row, code: employeeCode(state, row.code) }));
   const seen = new Set<string>();
   for (const row of incoming) {
     if (
@@ -482,8 +489,10 @@ export function approve(state: State, month: string, revisionReason?: string): S
   if (previous)
     for (const old of previous.lines) {
       if (
-        !lines.some((l) => l.code === old.code) &&
-        state.payments.some((p) => p.month === month && p.code === old.code && !p.voidedAt)
+        !lines.some((l) => sameEmployee(state, l.code, old.code)) &&
+        state.payments.some(
+          (p) => p.month === month && sameEmployee(state, p.code, old.code) && !p.voidedAt,
+        )
       )
         lines.push({
           ...old,
@@ -502,7 +511,9 @@ export function approve(state: State, month: string, revisionReason?: string): S
         });
     }
   const missingRecovery = (state.advances ?? []).find(
-    (a) => a.schedule.some((i) => i.month === month) && !lines.some((l) => l.code === a.code),
+    (a) =>
+      a.schedule.some((i) => i.month === month) &&
+      !lines.some((l) => sameEmployee(state, l.code, a.code)),
   );
   if (missingRecovery)
     throw new Error(
@@ -528,7 +539,7 @@ export function approve(state: State, month: string, revisionReason?: string): S
         lines: lines.map((line) => ({
           ...line,
           brandAllocations: salaryShares(
-            state.employees.find((e) => e.code === line.code),
+            state.employees.find((e) => sameEmployee(state, e.code, line.code)),
             month,
           ),
         })),
@@ -550,7 +561,7 @@ export function addPayment(state: State, payment: Payment): State {
     throw new Error('New payments cannot contain void details.');
   const line = state.runs
     .find((r) => r.month === payment.month)
-    ?.lines.find((l) => l.code === payment.code);
+    ?.lines.find((l) => sameEmployee(state, l.code, payment.code));
   if (!line) throw new Error('Approve payroll before recording payments.');
   if (!payment.reference.trim() || !payment.date)
     throw new Error('Payment date and reference are required.');
@@ -574,13 +585,15 @@ export function addPayment(state: State, payment: Payment): State {
         p.id === payment.id ||
         (!p.voidedAt &&
           p.reference.trim() === payment.reference.trim() &&
-          p.code === payment.code &&
+          sameEmployee(state, p.code, payment.code) &&
           p.month === payment.month),
     )
   )
     throw new Error('This payment is already recorded.');
   const paid = state.payments
-    .filter((p) => !p.voidedAt && p.code === payment.code && p.month === payment.month)
+    .filter(
+      (p) => !p.voidedAt && sameEmployee(state, p.code, payment.code) && p.month === payment.month,
+    )
     .reduce((n, p) => n + p.amount, 0);
   if (
     !Number.isSafeInteger(payment.amount) ||

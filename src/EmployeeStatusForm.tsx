@@ -1,3 +1,4 @@
+import { sameEmployee } from './employeeIdentity';
 import { useState } from 'react';
 import { money, type Employee, type State } from './domain';
 import { markInactive, reactivateEmployee } from './employment';
@@ -30,14 +31,18 @@ export default function EmployeeStatusForm({
     [...employee.rates].sort((a, b) => b.from.localeCompare(a.from)).find((r) => r.from <= date)
       ?.fixedMonthlyMinor !== undefined;
   const advances = (state.advances ?? [])
-    .filter((a) => a.code === employee.code)
+    .filter((a) => sameEmployee(state, a.code, employee.code))
     .reduce((n, a) => n + a.amount - recovered(state, a.id), 0);
   const paid = state.payments
-    .filter((p) => p.code === employee.code && !p.voidedAt)
+    .filter((p) => sameEmployee(state, p.code, employee.code) && !p.voidedAt)
     .reduce((n, p) => n + p.amount, 0);
   const due =
     state.runs.reduce(
-      (n, r) => n + r.lines.filter((l) => l.code === employee.code).reduce((v, l) => v + l.net, 0),
+      (n, r) =>
+        n +
+        r.lines
+          .filter((l) => sameEmployee(state, l.code, employee.code))
+          .reduce((v, l) => v + l.net, 0),
       0,
     ) - paid;
   return (

@@ -189,4 +189,81 @@ describe.skipIf(!process.env.FIRESTORE_EMULATOR_HOST)('cloud payroll lifecycle',
       revision: cleaned.revision + 1,
     });
   }, 30000);
+  it('merges identities under real rules without rewriting payroll, payment, advance or file facts', async () => {
+    await env.clearFirestore();
+    const { loadCloud, saveCloud } = await import('../src/storage');
+    const { mergeEmployees } = await import('../src/employeeMerge');
+    const { mergeAttendance } = await import('../src/domain');
+    const { requestDocumentDeletion } = await import('../src/documents');
+    let input = sampleState();
+    input = saveAdvance(input, {
+      id: 'merge-advance',
+      code: 'DEMO001',
+      amount: 10000,
+      paidOn: '2026-08-20',
+      reference: 'merge-advance',
+      note: '',
+      createdAt: '2026-08-20',
+      schedule: [{ month: '2026-09', amount: 10000 }],
+    });
+    input = approve(input, '2026-09');
+    input = addPayment(input, {
+      id: 'merge-payment',
+      code: 'DEMO001',
+      month: '2026-09',
+      amount: 10000,
+      date: '2026-10-08',
+      reference: 'merge-payment',
+    });
+    const old = input.employees.find((e) => e.code === 'DEMO001')!;
+    input.employees.push({ ...old, code: 'CURRENT', rates: [] });
+    input.files.push({
+      id: 'merge-file',
+      code: 'DEMO001',
+      name: 'ID',
+      url: 'https://example.test/file',
+      documentType: 'aadhaar',
+      uploadedAt: '2026-09-01',
+    });
+    await saveCloud(await loadCloud(), input);
+    let state = await loadCloud();
+    const financial = {
+      runs: state.runs,
+      payments: state.payments,
+      advances: state.advances,
+      files: state.files,
+    };
+    await saveCloud(
+      state,
+      mergeEmployees(state, 'DEMO001', 'CURRENT', 'DEMO001', 'New report code'),
+    );
+    state = await loadCloud();
+    expect(state.employees.some((e) => e.code === 'DEMO001')).toBe(false);
+    expect(state.mergedEmployees?.[0].mergedInto).toBe('CURRENT');
+    expect({
+      runs: state.runs,
+      payments: state.payments,
+      advances: state.advances,
+      files: state.files,
+    }).toEqual(financial);
+    const attendance = input.attendance.find((r) => r.code === 'DEMO001')!;
+    await saveCloud(state, mergeAttendance(state, [attendance], 'old-code-report.xlsx'));
+    state = await loadCloud();
+    expect(state.employees.filter((e) => ['DEMO001', 'CURRENT'].includes(e.code))).toHaveLength(1);
+    await saveCloud(
+      state,
+      approve(
+        { ...state, coverage: { ...state.coverage, '2026-09': true } },
+        '2026-09',
+        'Review merged employee',
+      ),
+    );
+    state = await loadCloud();
+    expect(state.runs[0].lines.some((l) => l.code === 'CURRENT')).toBe(true);
+    expect(state.runs[0].history?.[0].lines.some((l) => l.code === 'DEMO001')).toBe(true);
+    expect(state.payments).toEqual(financial.payments);
+    await saveCloud(state, requestDocumentDeletion(state, 'merge-file'));
+    state = await loadCloud();
+    expect(state.employees.find((e) => e.code === 'CURRENT')?.aadhaar).toBe(false);
+  }, 30000);
 });

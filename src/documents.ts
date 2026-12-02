@@ -1,3 +1,4 @@
+import { sameEmployee } from './employeeIdentity';
 import type { FileRecord, State } from './domain';
 
 /** Add future document types here without changing the employee/file relationship. */
@@ -22,12 +23,12 @@ export function requestDocumentDeletion(state: State, id: string): State {
     ],
   };
   const remaining = activeDocuments(next).filter(
-    (f) => f.code === file.code && f.documentType === file.documentType,
+    (f) => sameEmployee(state, f.code, file.code) && f.documentType === file.documentType,
   );
   return {
     ...next,
     employees: state.employees.map((e) =>
-      e.code !== file.code
+      !sameEmployee(state, e.code, file.code)
         ? e
         : {
             ...e,
@@ -66,7 +67,7 @@ export function validateDocument(details: DocumentDetails) {
     throw new Error('Enter a valid document effective date.');
 }
 export function linkDocument(state: State, file: FileRecord): State {
-  if (!state.employees.some((e) => e.code === file.code))
+  if (!state.employees.some((e) => sameEmployee(state, e.code, file.code)))
     throw new Error('Employee no longer exists. The uploaded file has not been linked.');
   if (state.files.some((f) => f.id === file.id))
     throw new Error('This Drive file is already linked.');
@@ -74,7 +75,7 @@ export function linkDocument(state: State, file: FileRecord): State {
     ...state,
     files: [...state.files, file],
     employees: state.employees.map((e) =>
-      e.code !== file.code
+      !sameEmployee(state, e.code, file.code)
         ? e
         : {
             ...e,

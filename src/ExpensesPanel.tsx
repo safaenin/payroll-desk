@@ -1,3 +1,4 @@
+import { sameEmployee } from './employeeIdentity';
 import { brandPayrollSummary } from './brandPayroll';
 import InvoiceItemsEditor, {
   blankInvoiceItem,
@@ -833,7 +834,8 @@ export default function ExpensesPanel({
           ))}
           <p>
             Assigned employee:{' '}
-            {state.employees.find((e) => e.code === view.employeeCode)?.name ||
+            {state.employees.find((e) => sameEmployee(state, e.code, view.employeeCode ?? ''))
+              ?.name ||
               view.employeeCode ||
               'None'}
           </p>
@@ -1531,9 +1533,9 @@ function ExpenseEditor({
             <select name="employee" defaultValue={expense.employeeCode}>
               <option value="">None</option>
               {expense.employeeCode &&
-                !state.employees.some((e) => e.code === expense.employeeCode) && (
-                  <option value={expense.employeeCode}>{expense.employeeCode}</option>
-                )}
+                !state.employees.some((e) =>
+                  sameEmployee(state, e.code, expense.employeeCode ?? ''),
+                ) && <option value={expense.employeeCode}>{expense.employeeCode}</option>}
               {state.employees.map((e) => (
                 <option key={e.code} value={e.code}>
                   {e.name} · {e.code}

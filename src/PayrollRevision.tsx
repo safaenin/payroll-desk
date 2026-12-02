@@ -1,3 +1,4 @@
+import { employeeCode, sameEmployee } from './employeeIdentity';
 import { useState } from 'react';
 import { approve, calculate, money, type State } from './domain';
 export default function PayrollRevision({
@@ -16,7 +17,9 @@ export default function PayrollRevision({
   const [open, setOpen] = useState(false);
   const run = state.runs.find((r) => r.month === month)!;
   const draft = calculate(state, month);
-  const codes = [...new Set([...run.lines.map((l) => l.code), ...draft.map((l) => l.code)])];
+  const codes = [
+    ...new Set([...run.lines.map((l) => employeeCode(state, l.code)), ...draft.map((l) => l.code)]),
+  ];
   return (
     <div className="settings-body">
       <button className="secondary" disabled={busy} onClick={() => setOpen(!open)}>
@@ -58,10 +61,12 @@ export default function PayrollRevision({
               </thead>
               <tbody>
                 {codes.map((code) => {
-                  const old = run.lines.find((l) => l.code === code),
-                    next = draft.find((l) => l.code === code);
+                  const old = run.lines.find((l) => sameEmployee(state, l.code, code)),
+                    next = draft.find((l) => sameEmployee(state, l.code, code));
                   const paid = state.payments
-                    .filter((p) => p.month === month && p.code === code && !p.voidedAt)
+                    .filter(
+                      (p) => p.month === month && sameEmployee(state, p.code, code) && !p.voidedAt,
+                    )
                     .reduce((n, p) => n + p.amount, 0);
                   const balance = (next?.net ?? 0) - paid;
                   return (

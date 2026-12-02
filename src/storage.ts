@@ -1,3 +1,4 @@
+import { sameEmployee } from './employeeIdentity';
 import { commitCloudChanges } from './cloudTransaction';
 import { emptyBusiness, generateRecurring, type Brand } from './expenses';
 import { initializeApp } from 'firebase/app';
@@ -78,7 +79,8 @@ function groupDocuments(state: State): Record<string, unknown> {
     for (const row of rows) docs[`${group}/${row.id}`] = row;
   for (const d of state.fileDeletions ?? []) docs[`fileDeletions/${d.id}`] = d;
   for (const a of state.advances ?? []) docs[`advances/${a.id}`] = a;
-  for (const e of state.employees) docs[`employees/${encodeURIComponent(e.code)}`] = e;
+  for (const e of [...state.employees, ...(state.mergedEmployees ?? [])])
+    docs[`employees/${encodeURIComponent(e.code)}`] = e;
   for (const month of new Set(state.attendance.map((a) => a.date.slice(0, 7))))
     docs[`attendance/${month}`] = {
       rows: state.attendance.filter((a) => a.date.startsWith(month)),
@@ -137,7 +139,8 @@ export async function loadCloud(): Promise<State> {
       employeeDeletion: metadata?.employeeDeletion ?? null,
       fileDeletions: data.fileDeletions.map((d) => d.data),
       advances: data.advances.map((d) => d.data),
-      employees: data.employees.map((d) => d.data),
+      employees: data.employees.map((d) => d.data).filter((e) => !e.mergedInto),
+      mergedEmployees: data.employees.map((d) => d.data).filter((e) => e.mergedInto),
       attendance: data.attendance.flatMap((d) => d.data.rows),
       adjustments: Object.fromEntries(data.adjustments.map((d) => [d.id, d.data.rows])),
       runs: data.runs.map((d) => d.data),
@@ -287,7 +290,7 @@ export async function organizeEmployeeDocuments(state: State, progress: (message
   const active = state.files.filter((f) => !state.fileDeletions?.some((d) => d.id === f.id));
   let count = 0;
   for (const employee of state.employees) {
-    const files = active.filter((f) => f.code === employee.code);
+    const files = active.filter((f) => sameEmployee(state, f.code, employee.code));
     if (!files.length) continue;
     const folder = await employeeFolder(employee.code, employee.name);
     for (const file of files) {
@@ -386,7 +389,10 @@ export async function startEmployeeDeletion(previous: State, code: string): Prom
     id: crypto.randomUUID(),
     code,
     requestedAt: new Date().toISOString(),
-    fileIds: previous.files.filter((f) => f.code === code).map((f) => f.id),
+    codes: [...previous.employees, ...(previous.mergedEmployees ?? [])]
+      .filter((e) => sameEmployee(previous, e.code, code))
+      .map((e) => e.code),
+    fileIds: previous.files.filter((f) => sameEmployee(previous, f.code, code)).map((f) => f.id),
     completedFileIds: [],
   };
   if (job.fileIds.length && !driveToken)

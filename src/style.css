@@ -3599,3 +3599,77 @@ input[type='number']::-webkit-outer-spin-button {
   padding: 10px 12px;
   min-height: 42px;
 }
+
+.merge-directory-actions,
+.merge-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.employee-merge-dialog {
+  width: 720px;
+}
+.merge-profile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 24px 0;
+}
+.merge-profile-grid .employee-picker {
+  min-width: 0;
+  margin: 0;
+}
+.employee-merge-dialog select {
+  width: 100%;
+  margin-top: 8px;
+}
+.employee-merge-dialog textarea {
+  margin-top: 8px;
+}
+.merge-help {
+  font-size: 12px;
+}
+.merge-code-summary {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 16px;
+  background: #f1f6f3;
+  border-radius: 10px;
+  margin: 22px 0;
+}
+.merge-review {
+  border: 1px solid #e1e8e3;
+  border-radius: 10px;
+  padding: 18px;
+}
+.merge-review h3 {
+  margin: 0;
+}
+.merge-review dl {
+  margin: 10px 0 0;
+}
+.merge-review dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 6px 0;
+  font-size: 13px;
+}
+.merge-review dd {
+  margin: 0;
+  font-weight: 600;
+}
+.merge-actions {
+  justify-content: flex-end;
+  margin-top: 24px;
+}
+@media (max-width: 600px) {
+  .merge-profile-grid {
+    grid-template-columns: 1fr;
+  }
+  .merge-directory-actions {
+    width: 100%;
+  }
+}

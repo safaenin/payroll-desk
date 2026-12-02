@@ -1,3 +1,5 @@
+import EmployeeMergeDialog from './EmployeeMergeDialog';
+import { employeeCode, sameEmployee } from './employeeIdentity';
 import EmployeeDetail from './EmployeeDetail';
 import EmployeeStatusForm from './EmployeeStatusForm';
 import BonusRoleSettings from './BonusRoleSettings';
@@ -124,6 +126,7 @@ export default function App() {
   const [voidId, setVoidId] = useState('');
   const [payrollName, setPayrollName] = useState('');
   const [payrollCode, setPayrollCode] = useState('');
+  const [mergeOpen, setMergeOpen] = useState(false);
   const [payrollRole, setPayrollRole] = useState('');
   const [payrollPaymentStatus, setPayrollPaymentStatus] = useState('');
   const [statusEmployee, setStatusEmployee] = useState<Employee | null>(null);
@@ -185,6 +188,7 @@ export default function App() {
         setRestoring(false);
         setSessionError('');
         setEmployee(undefined);
+        setMergeOpen(false);
         setAdjustCode('');
         setPayCode('');
         setSlip(null);
@@ -224,7 +228,7 @@ export default function App() {
   const balance = (code: string) =>
     (lines.find((l) => l.code === code)?.net ?? 0) -
     state.payments
-      .filter((p) => !p.voidedAt && p.code === code && p.month === month)
+      .filter((p) => !p.voidedAt && sameEmployee(state, p.code, code) && p.month === month)
       .reduce((n, p) => n + p.amount, 0);
   const paymentStatusFor = (line: (typeof lines)[number]) => {
     const due = balance(line.code);
@@ -234,7 +238,9 @@ export default function App() {
     if (due > 0) return received > 0 ? 'Partially paid' : 'Payment pending';
     return received > 0 ? 'Paid' : 'No payment due';
   };
-  const payrollFiltered = Boolean(payrollName || payrollCode || payrollRole || payrollPaymentStatus);
+  const payrollFiltered = Boolean(
+    payrollName || payrollCode || payrollRole || payrollPaymentStatus,
+  );
   const filteredPayroll = lines.filter(
     (line) =>
       line.name.toLowerCase().includes(payrollName.trim().toLowerCase()) &&
@@ -321,7 +327,7 @@ export default function App() {
           COMPANY.name,
           l.code,
           l.name,
-          state.employees.find((e) => e.code === l.code)?.bankType ?? 'NONE',
+          state.employees.find((e) => sameEmployee(state, e.code, l.code))?.bankType ?? 'NONE',
           month,
           l.days,
           l.fullDays,
@@ -346,15 +352,23 @@ export default function App() {
   const employeeRoles = [...new Set(state.employees.map(roleKey))].sort((a, b) =>
     a.localeCompare(b),
   );
-  const filteredEmployees = state.employees.filter(
-    (e) =>
-      `${e.name} ${e.code}`.toLowerCase().includes(search.trim().toLowerCase()) &&
-      (!employeeRole || roleKey(e) === employeeRole) &&
-      (employeeStatus === 'all' || e.active === (employeeStatus === 'active')),
-  ).sort((a, b) =>
-    a.name.trim().localeCompare(b.name.trim(), 'en', { sensitivity: 'base' }) ||
-    a.code.localeCompare(b.code),
-  );
+  const filteredEmployees = state.employees
+    .filter(
+      (e) =>
+        `${e.name} ${e.code} ${(state.mergedEmployees ?? [])
+          .filter((old) => sameEmployee(state, old.code, e.code))
+          .map((old) => old.code)
+          .join(' ')}`
+          .toLowerCase()
+          .includes(search.trim().toLowerCase()) &&
+        (!employeeRole || roleKey(e) === employeeRole) &&
+        (employeeStatus === 'all' || e.active === (employeeStatus === 'active')),
+    )
+    .sort(
+      (a, b) =>
+        a.name.trim().localeCompare(b.name.trim(), 'en', { sensitivity: 'base' }) ||
+        a.code.localeCompare(b.code),
+    );
   if (restoring || sessionError)
     return (
       <div className="session-screen">
@@ -818,9 +832,18 @@ export default function App() {
                   </h2>
                   <p>Wage changes take effect from the date you choose.</p>
                 </div>
-                <button className="primary" onClick={() => setEmployee(null)}>
-                  <Plus size={16} /> Add employee
-                </button>
+                <div className="merge-directory-actions">
+                  <button
+                    className="secondary"
+                    disabled={busy || state.employees.length < 2}
+                    onClick={() => setMergeOpen(true)}
+                  >
+                    Merge records
+                  </button>
+                  <button className="primary" onClick={() => setEmployee(null)}>
+                    <Plus size={16} /> Add employee
+                  </button>
+                </div>
               </div>
               <div
                 className="employee-directory-filters"
@@ -1199,8 +1222,17 @@ export default function App() {
                         onChange={(e) => setPayrollPaymentStatus(e.target.value)}
                       >
                         <option value="">All payment statuses</option>
-                        {['Payment pending', 'Partially paid', 'Paid', 'Overpaid', 'No payment due', 'Draft'].map((status) => (
-                          <option key={status} value={status}>{status}</option>
+                        {[
+                          'Payment pending',
+                          'Partially paid',
+                          'Paid',
+                          'Overpaid',
+                          'No payment due',
+                          'Draft',
+                        ].map((status) => (
+                          <option key={status} value={status}>
+                            {status}
+                          </option>
                         ))}
                       </select>
                     </label>
@@ -1267,7 +1299,8 @@ export default function App() {
                             </td>
                             <td>
                               <span className="payroll-bank-chip">
-                                {state.employees.find((e) => e.code === l.code)?.bankType ?? 'NONE'}
+                                {state.employees.find((e) => sameEmployee(state, e.code, l.code))
+                                  ?.bankType ?? 'NONE'}
                               </span>
                             </td>
                             <td className="numeric strong">
@@ -1296,7 +1329,7 @@ export default function App() {
                                 {!run ? (
                                   <button
                                     className="text-button"
-                                    onClick={() => setAdjustCode(l.code)}
+                                    onClick={() => setAdjustCode(employeeCode(state, l.code))}
                                   >
                                     Adjust
                                   </button>
@@ -1757,7 +1790,7 @@ export default function App() {
                 <button
                   className="secondary"
                   onClick={() => {
-                    setAdjustCode(line.code);
+                    setAdjustCode(employeeCode(state, line.code));
                     setPayrollDetailCode('');
                   }}
                 >
@@ -1767,6 +1800,19 @@ export default function App() {
             );
           })()}
         </Modal>
+      )}
+      {mergeOpen && (
+        <EmployeeMergeDialog
+          state={state}
+          busy={busy}
+          onClose={() => setMergeOpen(false)}
+          save={(next) =>
+            commit(
+              next,
+              'Employee records merged. Review attendance coverage and payroll before approval.',
+            )
+          }
+        />
       )}
       {detailCode && state.employees.find((e) => e.code === detailCode) && (
         <Modal title="Employee details" onClose={() => setDetailCode('')}>
@@ -1789,6 +1835,7 @@ export default function App() {
                     setDeleteCode('');
                     setDeleteEmployee(employee);
                     setEmployee(undefined);
+                    setMergeOpen(false);
                   }
                 : undefined
             }
@@ -1798,13 +1845,19 @@ export default function App() {
             busy={busy}
             onSave={(e) =>
               void task(async () => {
-                if (!employee && state.employees.some((x) => x.code === e.code))
+                if (
+                  !employee &&
+                  [...state.employees, ...(state.mergedEmployees ?? [])].some(
+                    (x) => x.code === e.code,
+                  )
+                )
                   throw new Error('This employee code already exists.');
                 await commit(
                   { ...state, employees: [...state.employees.filter((x) => x.code !== e.code), e] },
                   'Employee profile saved.',
                 );
                 setEmployee(undefined);
+                setMergeOpen(false);
               })
             }
           />
@@ -1856,10 +1909,11 @@ export default function App() {
             }}
           >
             <p>
-              {lines.find((l) => l.code === adjustCode)?.name} · {monthLabel(month)}
+              {lines.find((l) => sameEmployee(state, l.code, adjustCode))?.name} ·{' '}
+              {monthLabel(month)}
             </p>
             {(lines
-              .find((l) => l.code === adjustCode)
+              .find((l) => sameEmployee(state, l.code, adjustCode))
               ?.issues.includes('Review attendance-bonus eligibility across promotion') ||
               state.adjustments[month]?.find((a) => a.code === adjustCode)?.promotionReview) && (
               <label className="checkbox">

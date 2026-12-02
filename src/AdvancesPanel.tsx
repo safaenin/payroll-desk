@@ -1,3 +1,4 @@
+import { employeeCode as resolveEmployeeCode, sameEmployee } from './employeeIdentity';
 import EmployeePicker from './EmployeePicker';
 import { useEffect, useRef, useState } from 'react';
 import { Plus, X } from 'lucide-react';
@@ -94,7 +95,8 @@ export default function Advances({ state, busy, month, save }: Props) {
                     <tr key={a.id}>
                       <td>
                         <strong>
-                          {state.employees.find((e) => e.code === a.code)?.name ?? a.code}
+                          {state.employees.find((e) => sameEmployee(state, e.code, a.code))?.name ??
+                            a.code}
                         </strong>
                         <small>
                           {a.code} · {a.reference}
@@ -241,7 +243,9 @@ function AdvanceForm({
   const [installmentMonth, setInstallmentMonth] = useState(''),
     [installmentAmount, setInstallmentAmount] = useState(''),
     [scheduleError, setScheduleError] = useState('');
-  const [employeeCode, setEmployeeCode] = useState(advance?.code ?? '');
+  const [employeeCode, setEmployeeCode] = useState(
+    advance ? resolveEmployeeCode(state, advance.code) : '',
+  );
   const total = schedule.reduce((n, i) => n + i.amount, 0);
   return (
     <form

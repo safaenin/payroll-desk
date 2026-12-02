@@ -1,3 +1,4 @@
+import { sameEmployee } from './employeeIdentity';
 import type { State } from './domain';
 
 export type Installment = { month: string; amount: number };
@@ -29,7 +30,7 @@ export function recovered(state: State, id: string) {
 }
 export function recoveriesFor(state: State, code: string, month: string): Recovery[] {
   return (state.advances ?? [])
-    .filter((a) => a.code === code)
+    .filter((a) => sameEmployee(state, a.code, code))
     .flatMap((a) =>
       a.schedule
         .filter((i) => i.month === month)
@@ -37,7 +38,7 @@ export function recoveriesFor(state: State, code: string, month: string): Recove
     );
 }
 export function saveAdvance(state: State, advance: Advance): State {
-  if (!state.employees.some((e) => e.code === advance.code))
+  if (!state.employees.some((e) => sameEmployee(state, e.code, advance.code)))
     throw new Error('Select an existing employee.');
   if (!Number.isSafeInteger(advance.amount) || advance.amount <= 0)
     throw new Error('Advance amount must be positive.');
@@ -60,10 +61,11 @@ export function saveAdvance(state: State, advance: Advance): State {
       'An issued advance cannot be changed; only its unrecovered schedule can be edited.',
     );
   if (
+    !existing &&
     (state.advances ?? []).some(
       (a) =>
         a.id !== advance.id &&
-        a.code === advance.code &&
+        sameEmployee(state, a.code, advance.code) &&
         a.reference.trim() === advance.reference.trim(),
     )
   )

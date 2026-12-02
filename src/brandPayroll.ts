@@ -1,3 +1,4 @@
+import { sameEmployee } from './employeeIdentity';
 import type { Employee, State } from './domain';
 export type SalaryBrandShare = { brandId: string; basisPoints: number };
 export type SalaryBrandAssignment = { from: string; shares: SalaryBrandShare[] };
@@ -40,11 +41,11 @@ export function brandPayrollSummary(state: State, brand: string, from: string, t
       const shares =
         line.brandAllocations ??
         salaryShares(
-          state.employees.find((e) => e.code === line.code),
+          state.employees.find((e) => sameEmployee(state, e.code, line.code)),
           run.month,
         );
       const payments = state.payments.filter(
-        (p) => !p.voidedAt && p.month === run.month && p.code === line.code,
+        (p) => !p.voidedAt && p.month === run.month && sameEmployee(state, p.code, line.code),
       );
       const paid = payments.reduce((n, p) => n + p.amount, 0);
       const [year, month] = run.month.split('-').map(Number);

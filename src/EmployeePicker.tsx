@@ -8,10 +8,12 @@ export default function EmployeePicker({
   disabled,
   onChange,
   allowAll = true,
+  label = 'Employee',
   ariaLabel = 'Select document employee',
   placeholder = 'Select an employee to upload or view documents',
 }: {
   allowAll?: boolean;
+  label?: string;
   ariaLabel?: string;
   placeholder?: string;
   employees: Employee[];
@@ -43,7 +45,7 @@ export default function EmployeePicker({
         if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
       }}
     >
-      <label id={`${id}-label`}>Employee</label>
+      <label id={`${id}-label`}>{label}</label>
       <button
         ref={trigger}
         type="button"
