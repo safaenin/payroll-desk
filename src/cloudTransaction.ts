@@ -6,6 +6,7 @@ export async function commitCloudChanges(
   root: string,
   revision: number,
   changes: [string, unknown][],
+  removals: string[] = [],
 ) {
   await runTransaction(db, async (tx) => {
     const ref = doc(db, root, 'meta/revision');
@@ -18,6 +19,7 @@ export async function commitCloudChanges(
     if (current !== revision)
       throw new Error('Another session changed the records. Reload before saving.');
     for (const [path, value] of changes) tx.set(doc(db, root, path), value);
+    for (const path of removals) tx.delete(doc(db, root, path));
     tx.set(ref, { value: current + 1 });
   });
 }

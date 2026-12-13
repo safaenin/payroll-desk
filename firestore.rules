@@ -24,8 +24,27 @@ service cloud.firestore {
         && next.revisionReason is string && next.revisionReason.size() > 0
         && next.history == old.get('history',[]).concat([snapshot]);
     }
+    function validBrandNote(uid, id) {
+      let note = request.resource.data;
+      return note.keys().hasOnly([
+          'id', 'brandId', 'title', 'body', 'pinned', 'archived', 'trashed', 'createdAt', 'updatedAt'
+        ])
+        && note.id == id
+        && note.brandId is string
+        && existsAfter(/databases/$(database)/documents/owners/$(uid)/businessBrands/$(note.brandId))
+        && note.title is string && note.title.size() <= 120
+        && note.body is string && note.body.size() <= 20000
+        && (note.title.size() > 0 || note.body.size() > 0)
+        && note.pinned is bool && note.archived is bool && note.trashed is bool
+        && note.createdAt is string && note.updatedAt is string;
+    }
     match /owners/{uid}/{group}/{id} {
       allow read: if owner(uid);
+      allow create: if owner(uid) && group == 'brandNotes' && validBrandNote(uid, id)
+        && !request.resource.data.trashed && !request.resource.data.archived;
+      allow update: if owner(uid) && group == 'brandNotes' && validBrandNote(uid, id)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if owner(uid) && group == 'brandNotes' && resource.data.trashed == true;
       allow create: if owner(uid)
         && group in [
           'employees',

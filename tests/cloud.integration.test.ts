@@ -266,4 +266,46 @@ describe.skipIf(!process.env.FIRESTORE_EMULATOR_HOST)('cloud payroll lifecycle',
     state = await loadCloud();
     expect(state.employees.find((e) => e.code === 'CURRENT')?.aadhaar).toBe(false);
   }, 30000);
+
+  it('loads brand notes and permits permanent removal only after moving to Trash', async () => {
+    const { loadCloud, saveCloud } = await import('../src/storage');
+    const { emptyBusiness } = await import('../src/expenses');
+    const note = {
+      id: 'launch',
+      brandId: 'fixture-brand',
+      title: 'Launch plan',
+      body: 'Confirm samples.',
+      pinned: true,
+      archived: false,
+      trashed: false,
+      createdAt: '2026-12-01T09:00:00.000Z',
+      updatedAt: '2026-12-01T09:00:00.000Z',
+    };
+    await env.clearFirestore();
+    const empty = await loadCloud();
+    expect(empty.brandNotes).toEqual([]);
+    await expect(saveCloud(empty, { ...empty, brandNotes: [note] })).rejects.toThrow(
+      /Firestore blocked the note change/,
+    );
+    await saveCloud(empty, {
+      ...empty,
+      business: {
+        ...emptyBusiness(),
+        brands: [{ id: 'fixture-brand', name: 'Fixture Brand' }],
+      },
+      brandNotes: [note],
+    });
+    const created = await loadCloud();
+    expect(created.brandNotes).toEqual([note]);
+    await expect(saveCloud(created, { ...created, brandNotes: [] })).rejects.toThrow(
+      /Firestore blocked the note change/,
+    );
+    const trashed = await saveCloud(created, {
+      ...created,
+      brandNotes: [{ ...note, trashed: true }],
+    });
+    expect((await loadCloud()).brandNotes).toEqual(trashed.brandNotes);
+    await saveCloud(trashed, { ...trashed, brandNotes: [] });
+    expect((await loadCloud()).brandNotes).toEqual([]);
+  });
 });

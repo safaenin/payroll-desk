@@ -77,6 +77,7 @@ function groupDocuments(state: State): Record<string, unknown> {
     businessRecurrences: business.recurrences,
   }))
     for (const row of rows) docs[`${group}/${row.id}`] = row;
+  for (const note of state.brandNotes ?? []) docs[`brandNotes/${note.id}`] = note;
   for (const d of state.fileDeletions ?? []) docs[`fileDeletions/${d.id}`] = d;
   for (const a of state.advances ?? []) docs[`advances/${a.id}`] = a;
   for (const e of [...state.employees, ...(state.mergedEmployees ?? [])])
@@ -120,6 +121,7 @@ export async function loadCloud(): Promise<State> {
       'businessRegistrations',
       'businessExpenses',
       'businessRecurrences',
+      'brandNotes',
     ];
     const snapshots = await Promise.all(names.map((n) => getDocs(collection(db!, root, n))));
     const metadata = (await getDoc(doc(db, root, 'meta/revision'))).data();
@@ -135,6 +137,7 @@ export async function loadCloud(): Promise<State> {
         expenses: data.businessExpenses.map((d) => d.data),
         recurrences: data.businessRecurrences.map((d) => d.data),
       },
+      brandNotes: data.brandNotes.map((d) => d.data),
       revision: after,
       employeeDeletion: metadata?.employeeDeletion ?? null,
       fileDeletions: data.fileDeletions.map((d) => d.data),
@@ -167,7 +170,10 @@ export async function saveCloud(previous: State, next: State): Promise<State> {
   const changed = Object.entries(newDocs).filter(
     ([k, v]) => JSON.stringify(oldDocs[k]) !== JSON.stringify(v),
   );
-  if (changed.length > 450)
+  const removedNotes = (previous.brandNotes ?? [])
+    .map((note) => `brandNotes/${note.id}`)
+    .filter((path) => !Object.hasOwn(newDocs, path));
+  if (changed.length + removedNotes.length > 450)
     throw new Error('This import is too large. Split it into smaller monthly reports.');
   for (const [, v] of changed)
     if (new TextEncoder().encode(JSON.stringify(v)).length > 900000)
@@ -176,8 +182,18 @@ export async function saveCloud(previous: State, next: State): Promise<State> {
       );
   const root = `owners/${ownerUid()}`;
   try {
-    await commitCloudChanges(db, root, previous.revision, changed);
+    await commitCloudChanges(db, root, previous.revision, changed, removedNotes);
   } catch (error) {
+    if (
+      error &&
+      typeof error === 'object' &&
+      'code' in error &&
+      error.code === 'permission-denied' &&
+      (removedNotes.length || changed.some(([path]) => path.startsWith('brandNotes/')))
+    )
+      throw new Error(
+        'Firestore blocked the note change. Check that the latest workspace rules are published, then retry.',
+      );
     if (
       error &&
       typeof error === 'object' &&

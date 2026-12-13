@@ -9,6 +9,7 @@ import SalaryBrandEditor from './SalaryBrandEditor';
 import type { SalaryBrandAssignment } from './brandPayroll';
 import type { Brand } from './expenses';
 import ExpensesPanel from './ExpensesPanel';
+import NotesPanel from './NotesPanel';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   LayoutDashboard,
@@ -28,6 +29,7 @@ import {
   X,
   LogOut,
   FileText,
+  NotebookPen,
   RefreshCw,
 } from 'lucide-react';
 import { onAuthStateChanged } from 'firebase/auth';
@@ -81,7 +83,8 @@ type Page =
   | 'Documents'
   | 'Advances'
   | 'Settings'
-  | 'Expenses';
+  | 'Expenses'
+  | 'Notes';
 const pages: { name: Page; icon: typeof Users }[] = [
   { name: 'Overview', icon: LayoutDashboard },
   { name: 'Employees', icon: Users },
@@ -90,6 +93,7 @@ const pages: { name: Page; icon: typeof Users }[] = [
   { name: 'Advances', icon: Wallet },
   { name: 'Documents', icon: FileText },
   { name: 'Expenses', icon: Wallet },
+  { name: 'Notes', icon: NotebookPen },
   { name: 'Settings', icon: SlidersHorizontal },
 ];
 const monthLabel = (month: string) =>
@@ -134,6 +138,7 @@ export default function App() {
   const [page, setPage] = useState<Page>('Overview'),
     [state, setState] = useState<State>(emptyState),
     [mode, setMode] = useState<'signed-out' | 'cloud'>('signed-out');
+  const showPayrollMonth = page !== 'Expenses' && page !== 'Notes';
   const [month, setMonth] = useState(
       () => localStorage.getItem('payroll-selected-month') || today().slice(0, 7),
     ),
@@ -482,6 +487,7 @@ export default function App() {
             <button
               key={name}
               className={page === name ? 'nav-item active' : 'nav-item'}
+              aria-current={page === name ? 'page' : undefined}
               onClick={() => {
                 setPage(name);
                 setSearch('');
@@ -536,9 +542,11 @@ export default function App() {
         <main>
           <div className="page-heading">
             <div>
-              <div className="eyebrow">
-                {page === 'Expenses' ? 'YOUR BUSINESS, IN VIEW' : 'YOUR PEOPLE, TAKEN CARE OF'}
-              </div>
+              {page !== 'Notes' && (
+                <div className="eyebrow">
+                  {page === 'Expenses' ? 'YOUR BUSINESS, IN VIEW' : 'YOUR PEOPLE, TAKEN CARE OF'}
+                </div>
+              )}
               <h1>
                 {page === 'Overview'
                   ? 'Payroll overview'
@@ -556,13 +564,14 @@ export default function App() {
                     Advances: 'Track money paid early and recover it across monthly salaries.',
                     Documents: 'Employee documents and media, stored in Google Drive.',
                     Expenses: 'Track brand purchases, invoices, GST and payments.',
+                    Notes: 'Keep plans, ideas, and reminders together for each brand.',
                     Settings: 'Your payroll rules and connected accounts.',
                   }[page]
                 }
               </p>
             </div>
             <div className="heading-actions">
-              {page !== 'Expenses' && (
+              {showPayrollMonth && (
                 <label className="month-picker">
                   <CalendarCheck size={17} />
                   <input
@@ -575,7 +584,7 @@ export default function App() {
                   />
                 </label>
               )}
-              {page !== 'Settings' && page !== 'Documents' && page !== 'Expenses' && (
+              {showPayrollMonth && page !== 'Settings' && page !== 'Documents' && (
                 <button
                   className="primary"
                   onClick={() => fileRef.current?.click()}
@@ -1507,6 +1516,7 @@ export default function App() {
               task={task}
             />
           )}
+          {page === 'Notes' && <NotesPanel state={state} busy={busy} save={commit} />}
           {page === 'Settings' && (
             <div className="settings-grid">
               <BonusRoleSettings

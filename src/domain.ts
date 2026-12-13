@@ -120,12 +120,24 @@ export type ImportLog = {
   unchanged: number;
   revisions: { before: Attendance; after: Attendance }[];
 };
+export type BrandNote = {
+  id: string;
+  brandId: string;
+  title: string;
+  body: string;
+  pinned: boolean;
+  archived: boolean;
+  trashed: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
 export type State = {
   mergedEmployees?: Employee[];
   attendanceBonusExclusions?: string[];
   attendanceBonusExactMatch?: boolean;
   revision: number;
   business?: Business;
+  brandNotes?: BrandNote[];
   employees: Employee[];
   attendance: Attendance[];
   adjustments: Record<string, Adjustment[]>;
