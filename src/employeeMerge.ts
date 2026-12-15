@@ -130,6 +130,9 @@ export function mergeEmployees(
     ...(profile.exits?.length || alternate.exits?.length
       ? { exits: profile.exits?.length ? profile.exits : alternate.exits }
       : {}),
+    ...(source.exitCorrections?.length || target.exitCorrections?.length
+      ? { exitCorrections: [...(source.exitCorrections ?? []), ...(target.exitCorrections ?? [])] }
+      : {}),
     ...(profile.brandHistory?.length || alternate.brandHistory?.length
       ? {
           brandHistory: profile.brandHistory?.length

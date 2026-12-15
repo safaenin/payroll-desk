@@ -1,7 +1,7 @@
 import { sameEmployee } from './employeeIdentity';
 import { useState } from 'react';
 import { money, type Employee, type State } from './domain';
-import { markInactive, reactivateEmployee } from './employment';
+import { canUndoInactive, markInactive, reactivateEmployee, undoInactive } from './employment';
 import { recovered } from './advances';
 export default function EmployeeStatusForm({
   employee,
@@ -12,7 +12,7 @@ export default function EmployeeStatusForm({
   employee: Employee;
   state: State;
   busy: boolean;
-  onSave: (employee: Employee) => Promise<unknown>;
+  onSave: (employee: Employee, undo: boolean) => Promise<unknown>;
 }) {
   const [date, setDate] = useState(
     new Intl.DateTimeFormat('en-CA', {
@@ -24,6 +24,8 @@ export default function EmployeeStatusForm({
   );
   const [reason, setReason] = useState('');
   const [note, setNote] = useState('');
+  const [undo, setUndo] = useState(false);
+  const [correctionReason, setCorrectionReason] = useState('');
   const [amount, setAmount] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -63,8 +65,10 @@ export default function EmployeeStatusForm({
                 detail,
                 amount.trim() ? Math.round(Number(amount) * 100) : undefined,
               )
-            : reactivateEmployee(employee, date, note);
-          await onSave(updated);
+            : undo
+              ? undoInactive(employee, correctionReason)
+              : reactivateEmployee(employee, date, note);
+          await onSave(updated, undo);
         } catch (e) {
           setError((e as Error).message);
         } finally {
@@ -81,52 +85,62 @@ export default function EmployeeStatusForm({
       <p className="employee-status-help">
         {employee.active
           ? 'Keep this employee’s complete history while ending their active employment.'
-          : 'Start a new active employment period using the same employee record. Previous exit details are retained.'}
+          : undo
+            ? `Undo the exit dated ${employee.exits?.at(-1)?.lastWorkingDay} and restore continuous employment for this period. The correction is recorded in employment history.`
+            : canUndoInactive(employee)
+              ? 'Enter the date the employee returned. If they never left, choose Undo inactive status below.'
+              : 'Enter the date the employee returned.'}
       </p>
-      <div className="form-grid">
-        <label>
-          {employee.active ? 'Last working day' : 'Rejoining date'}
-          <input
-            type="date"
-            required
-            value={date}
-            disabled={busy || saving}
-            onChange={(e) => setDate(e.target.value)}
-          />
-        </label>
-        {employee.active && (
+      {!undo && (
+        <div className="form-grid">
           <label>
-            Reason for leaving
-            <select
+            {employee.active ? 'Last working day' : 'Rejoining date'}
+            <input
+              type="date"
               required
-              value={reason}
+              value={date}
               disabled={busy || saving}
-              onChange={(e) => setReason(e.target.value)}
-            >
-              <option value="">Select a reason</option>
-              {[
-                'Resigned',
-                'Employment ended by company',
-                'Contract ended',
-                'Transferred out',
-                'Other',
-              ].map((r) => (
-                <option key={r}>{r}</option>
-              ))}
-            </select>
+              onChange={(e) => setDate(e.target.value)}
+            />
           </label>
-        )}
-      </div>
+          {employee.active && (
+            <label>
+              Reason for leaving
+              <select
+                required
+                value={reason}
+                disabled={busy || saving}
+                onChange={(e) => setReason(e.target.value)}
+              >
+                <option value="">Select a reason</option>
+                {[
+                  'Resigned',
+                  'Employment ended by company',
+                  'Contract ended',
+                  'Transferred out',
+                  'Other',
+                ].map((r) => (
+                  <option key={r}>{r}</option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+      )}
       <label>
-        {employee.active ? 'Notes' : 'Reason for reactivation'}
+        {undo ? 'Reason for correction' : employee.active ? 'Notes' : 'Reason for reactivation'}
         <textarea
           rows={3}
           required={!employee.active || reason === 'Other'}
-          value={note}
+          value={undo ? correctionReason : note}
           disabled={busy || saving}
-          onChange={(e) => setNote(e.target.value)}
+          onChange={(e) => (undo ? setCorrectionReason(e.target.value) : setNote(e.target.value))}
           placeholder={
-            employee.active ? 'Add context for your records…' : 'e.g. Rejoined after a break'
+            undo
+              ? 'e.g. Marked inactive by mistake'
+              : employee.active
+                ? 'Add context for your records…'
+                : 'e.g. Rejoined after a break'
           }
         />
       </label>
@@ -155,7 +169,7 @@ export default function EmployeeStatusForm({
         {employee.active &&
           ' Attendance-based pay stops after the last working day; later months exclude this employee.'}
       </div>
-      {(advances > 0 || due !== 0) && (
+      {!undo && (advances > 0 || due !== 0) && (
         <div className="employee-status-balances">
           <strong>Balances to follow up</strong>
           {due !== 0 && (
@@ -176,9 +190,30 @@ export default function EmployeeStatusForm({
           {error}
         </p>
       )}
-      <div className="employee-status-actions">
+      <div
+        className={`employee-status-actions${canUndoInactive(employee) ? ' employee-status-actions-split' : ''}`}
+      >
+        {canUndoInactive(employee) && (
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy || saving}
+            onClick={() => {
+              setError('');
+              setUndo(!undo);
+            }}
+          >
+            {undo ? 'Back to reactivation' : 'Undo inactive status'}
+          </button>
+        )}
         <button className="primary" disabled={busy || saving}>
-          {saving ? 'Saving…' : employee.active ? 'Mark inactive' : 'Reactivate employee'}
+          {saving
+            ? 'Saving…'
+            : undo
+              ? 'Restore active status'
+              : employee.active
+                ? 'Mark inactive'
+                : 'Reactivate employee'}
         </button>
       </div>
     </form>

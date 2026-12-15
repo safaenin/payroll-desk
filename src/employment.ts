@@ -8,6 +8,11 @@ export type EmployeeExit = {
   reactivationReason?: string;
   reactivatedAt?: string;
 };
+export type EmployeeExitCorrection = {
+  exit: EmployeeExit;
+  reason: string;
+  correctedAt: string;
+};
 export function employedOn(employee: Employee, date: string): boolean {
   const exits = employee.exits ?? [];
   if (!exits.length) return employee.active;
@@ -100,4 +105,26 @@ export function reactivateEmployee(employee: Employee, date: string, reason: str
     reactivatedAt: new Date().toISOString(),
   };
   return { ...employee, active: true, exits };
+}
+
+export function canUndoInactive(employee: Employee): boolean {
+  const exit = employee.exits?.at(-1);
+  return !employee.active && !!exit?.lastWorkingDay && !exit.rejoinedOn;
+}
+
+export function undoInactive(employee: Employee, reason: string): Employee {
+  if (!canUndoInactive(employee)) throw new Error('There is no open exit to undo.');
+  const exits = [...employee.exits!];
+  const exit = exits.pop()!;
+  const correctionReason = reason.trim();
+  if (!correctionReason) throw new Error('Enter a reason for undoing the inactive status.');
+  return {
+    ...employee,
+    active: true,
+    exits,
+    exitCorrections: [
+      ...(employee.exitCorrections ?? []),
+      { exit, reason: correctionReason, correctedAt: new Date().toISOString() },
+    ],
+  };
 }

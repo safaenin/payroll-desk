@@ -1,5 +1,10 @@
 import { employeeCode, sameEmployee } from './employeeIdentity';
-import { employedOn, employedInMonth, type EmployeeExit } from './employment';
+import {
+  employedOn,
+  employedInMonth,
+  type EmployeeExit,
+  type EmployeeExitCorrection,
+} from './employment';
 import { roleEarnsBonus, DEFAULT_BONUS_EXCLUSIONS } from './bonusRoles';
 import type { WageCorrection } from './wages';
 import { salaryShares, type SalaryBrandAssignment, type SalaryBrandShare } from './brandPayroll';
@@ -25,6 +30,7 @@ export type Employee = {
   mergeTargetBefore?: Employee;
   bankType?: 'SBI' | 'OTHER' | 'NONE';
   exits?: EmployeeExit[];
+  exitCorrections?: EmployeeExitCorrection[];
   wageCorrections?: WageCorrection[];
   brandHistory?: SalaryBrandAssignment[];
   manualPayroll?: boolean;

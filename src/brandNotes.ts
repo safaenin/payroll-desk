@@ -1,4 +1,5 @@
 import type { BrandNote } from './domain';
+import { noteBodyPlainText } from './noteFormatting';
 
 export type NoteFolder = 'active' | 'archive' | 'trash';
 export const noteSortOptions = {
@@ -29,7 +30,7 @@ export function listBrandNotes(
       (note) =>
         (!brandId || note.brandId === brandId) &&
         (!query ||
-          [note.title, note.body, brandNames.get(note.brandId)].some((value) =>
+          [note.title, brandNames.get(note.brandId), noteBodyPlainText(note.body)].some((value) =>
             value?.toLocaleLowerCase().includes(query),
           )),
     )

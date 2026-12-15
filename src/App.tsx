@@ -940,15 +940,14 @@ export default function App() {
                 </div>
               </div>
               <div className="table-wrap">
-                <table>
+                <table className="employee-directory-table">
                   <thead>
                     <tr>
                       <th>EMPLOYEE</th>
                       <th>LATEST ROLE</th>
                       <th>WAGE</th>
                       <th>ATTENDANCE BONUS</th>
-                      <th>DOCUMENTS</th>
-                      <th />
+                      <th>ACTIONS</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -971,6 +970,7 @@ export default function App() {
                               code={e.code}
                               onOpen={() => setDetailCode(e.code)}
                             />
+                            <span className="directory-sr">{documentCount} of 4 document checks complete</span>
                             {!e.active && (
                               <>
                                 <Badge tone="gray">Inactive</Badge>
@@ -1009,12 +1009,6 @@ export default function App() {
                                 ? 'Eligible'
                                 : 'Not eligible'}
                             </Badge>
-                          </td>
-                          <td>
-                            <Badge tone={documentCount === 4 ? 'green' : 'amber'}>
-                              {documentCount === 4 ? 'Complete' : 'Pending'}
-                            </Badge>
-                            <small>{documentCount}/4 checklist items complete</small>
                           </td>
                           <td>
                             <div className="employee-directory-actions">
@@ -1674,22 +1668,24 @@ export default function App() {
       </div>
       {statusEmployee && (
         <Modal
-          title={statusEmployee.active ? 'Mark employee inactive' : 'Reactivate employee'}
+          title={statusEmployee.active ? 'Mark employee inactive' : 'Restore active employment'}
           onClose={() => setStatusEmployee(null)}
         >
           <EmployeeStatusForm
             employee={statusEmployee}
             state={state}
             busy={busy}
-            onSave={async (updated) => {
+            onSave={async (updated, undo) => {
               await commit(
                 {
                   ...state,
                   employees: state.employees.map((e) => (e.code === updated.code ? updated : e)),
                 },
-                updated.active
-                  ? 'Employee reactivated.'
-                  : 'Employee marked inactive. All records retained.',
+                undo
+                  ? 'Inactive status undone. Employee is active.'
+                  : updated.active
+                    ? 'Employee reactivated.'
+                    : 'Employee marked inactive. All records retained.',
               );
               setStatusEmployee(null);
             }}
@@ -2333,6 +2329,7 @@ function EmployeeForm({
       name: String(f.get('name')).trim(),
       active: employee?.active ?? true,
       ...(employee?.exits ? { exits: employee.exits } : {}),
+      ...(employee?.exitCorrections ? { exitCorrections: employee.exitCorrections } : {}),
       manualPayroll: f.get('manualPayroll') === 'on',
       aadhaar: f.get('aadhaar') === 'on',
       bank: f.get('bank') === 'on',
@@ -2395,6 +2392,20 @@ function EmployeeForm({
                   Rejoined {exit.rejoinedOn} · {exit.reactivationReason}
                 </p>
               )}
+            </div>
+          ))}
+        </details>
+      )}
+      {!!employee?.exitCorrections?.length && (
+        <details className="employee-exit-history">
+          <summary>Employment corrections ({employee.exitCorrections.length})</summary>
+          {employee.exitCorrections.map(({ exit, reason, correctedAt }, i) => (
+            <div key={i}>
+              <strong>Inactive status undone for {exit.lastWorkingDay}</strong>
+              <p>{reason}</p>
+              <small>
+                Corrected {correctedAt.slice(0, 10)} · Original exit reason: {exit.reason}
+              </small>
             </div>
           ))}
         </details>

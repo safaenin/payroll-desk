@@ -2,6 +2,8 @@ import { Archive, NotebookPen, Pin, Plus, RotateCcw, Search, Trash2, X } from 'l
 import { useEffect, useRef, useState } from 'react';
 import type { BrandNote, State } from './domain';
 import type { Brand } from './expenses';
+import NoteBody from './NoteBody';
+import { noteBodyPlainText, readNoteBody, writeNoteBody } from './noteFormatting';
 
 import {
   listBrandNotes,
@@ -143,7 +145,7 @@ export default function NotesPanel({ state, busy, save }: Props) {
                   {note.pinned && <Pin size={15} role="img" aria-label="Pinned" />}
                 </span>
                 <strong>{noteTitle(note)}</strong>
-                {note.body && <span className="note-preview">{note.body}</span>}
+                {note.body && <span className="note-preview">{noteBodyPlainText(note.body)}</span>}
                 <time dateTime={note.updatedAt}>
                   Edited {editedDate.format(new Date(note.updatedAt))}
                 </time>
@@ -220,7 +222,9 @@ function NoteEditor({
     draft.brandId !== note.brandId ||
     draft.pinned !== note.pinned;
   const editable = !note.trashed;
-  const valid = Boolean(draft.brandId && (draft.title.trim() || draft.body.trim()));
+  const valid = Boolean(
+    draft.brandId && (draft.title.trim() || noteBodyPlainText(draft.body).trim()),
+  );
 
   useEffect(() => {
     const element = dialog.current;
@@ -281,11 +285,12 @@ function NoteEditor({
           event.preventDefault();
           if (!editable || !valid || confirm || (existing && !dirty)) return;
           const now = new Date().toISOString();
+          const { text, formatted } = readNoteBody(draft.body);
           void apply(
             {
               ...draft,
               title: draft.title.trim(),
-              body: draft.body.trim(),
+              body: writeNoteBody(text.trim(), formatted),
               createdAt: note.createdAt || now,
               updatedAt: now,
             },
@@ -323,17 +328,11 @@ function NoteEditor({
               onChange={(event) => setDraft({ ...draft, title: event.target.value })}
             />
           </label>
-          <label>
-            Note
-            <textarea
-              rows={8}
-              maxLength={20000}
-              readOnly={!editable}
-              placeholder="Write your note…"
-              value={draft.body}
-              onChange={(event) => setDraft({ ...draft, body: event.target.value })}
-            />
-          </label>
+          <NoteBody
+            body={draft.body}
+            readOnly={!editable}
+            onChange={(body) => setDraft({ ...draft, body })}
+          />
           {editable && !note.archived && (
             <label className="note-pin">
               <input
