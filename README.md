@@ -211,8 +211,10 @@ selected brand's business; shared expenses using the same business fill it in to
 If selected brands have different businesses, choose the invoice's registration.
 Previously saved expenses retain their original registration selection.
 
-The expense dashboard defaults to **All dates**, so historical purchases remain visible.
-Use **This month** or a custom date range for a narrower view. A notice shows how
+The expense dashboard opens on the **current calendar month, All brands**.
+Click the period (for example, **December 2026**) to choose any month and year.
+Selecting a month immediately applies its full first-to-last-day range. Use **All dates**
+to see historical purchases, or choose **Custom range** inside the period picker for specific dates. A notice shows how
 many purchases fall outside the chosen dates, with **Show all dates** to reveal them.
 
 ### Adding subscriptions

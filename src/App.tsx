@@ -970,7 +970,9 @@ export default function App() {
                               code={e.code}
                               onOpen={() => setDetailCode(e.code)}
                             />
-                            <span className="directory-sr">{documentCount} of 4 document checks complete</span>
+                            <span className="directory-sr">
+                              {documentCount} of 4 document checks complete
+                            </span>
                             {!e.active && (
                               <>
                                 <Badge tone="gray">Inactive</Badge>

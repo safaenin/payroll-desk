@@ -1,3 +1,5 @@
+import ExpensePeriodPicker from './ExpensePeriodPicker';
+import { expenseMonthRange } from './expensePeriod';
 import { sameEmployee } from './employeeIdentity';
 import { brandPayrollSummary } from './brandPayroll';
 import InvoiceItemsEditor, {
@@ -7,7 +9,7 @@ import InvoiceItemsEditor, {
   type InvoiceItemDraft,
 } from './InvoiceItemsEditor';
 import BrandManagement from './BrandManagement';
-import { Check, LoaderCircle, CloudUpload, FileCheck2 } from 'lucide-react';
+import { Check, LoaderCircle, CloudUpload, FileCheck2, Plus } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { State } from './domain';
 import { money } from './domain';
@@ -86,8 +88,8 @@ export default function ExpensesPanel({
   const b = state.business ?? emptyBusiness();
   const [activeView, setActiveView] = useState<'expenses' | 'brands'>('expenses');
   const [brand, setBrand] = useState(''),
-    [from, setFrom] = useState(''),
-    [to, setTo] = useState(''),
+    [from, setFrom] = useState(() => expenseMonthRange(businessToday().slice(0, 7)).from),
+    [to, setTo] = useState(() => expenseMonthRange(businessToday().slice(0, 7)).to),
     [search, setSearch] = useState(''),
     [status, setStatus] = useState('all');
   const [editing, setEditing] = useState<Expense | null>(null),
@@ -168,58 +170,57 @@ export default function ExpensesPanel({
       </div>
       {activeView === 'expenses' && (
         <>
-          <section className="panel expense-filters">
-            <label>
-              Brand
-              <select value={brand} onChange={(e) => setBrand(e.target.value)}>
-                <option value="">All brands</option>
-                {b.brands.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              From
-              <input
-                type="date"
-                value={from}
-                max={to || undefined}
-                onChange={(e) => setFrom(e.target.value)}
-              />
-            </label>
-            <label>
-              To
-              <input
-                type="date"
-                min={from || undefined}
-                value={to}
-                onChange={(e) => setTo(e.target.value)}
-              />
-            </label>
-            <button className="secondary" onClick={allDates} disabled={!from && !to}>
-              All dates
-            </button>
-            <button
-              className="secondary"
-              onClick={() => {
-                setFrom(businessToday().slice(0, 7) + '-01');
-                setTo(businessToday());
-              }}
-            >
-              This month
-            </button>
-            <button
-              className="primary"
-              disabled={busy || !b.brands.length || !b.registrations.length}
-              onClick={openNew}
-            >
-              Add expense / invoice
-            </button>
-            <button className="secondary" disabled={busy} onClick={() => void task(connect)}>
-              {connected ? 'Reconnect Drive' : 'Connect Google Drive'}
-            </button>
+          <section className="panel expense-filter-panel" aria-label="Expense filters and actions">
+            <div className="expense-filter-main">
+              <div className="expense-filter-fields">
+                <label className="expense-brand-control">
+                  <span>Brand</span>
+                  <select
+                    aria-label="Filter expenses by brand"
+                    value={brand}
+                    onChange={(e) => setBrand(e.target.value)}
+                  >
+                    <option value="">All brands</option>
+                    {b.brands.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <ExpensePeriodPicker
+                  from={from}
+                  to={to}
+                  onChange={(start, end) => {
+                    setFrom(start);
+                    setTo(end);
+                  }}
+                />
+              </div>
+              <div className="expense-filter-actions">
+                <button
+                  className="expense-drive-button"
+                  aria-label={connected ? 'Reconnect Google Drive' : 'Connect Google Drive'}
+                  title={
+                    connected
+                      ? 'Google Drive connected · click to reconnect'
+                      : 'Connect Google Drive for invoice uploads'
+                  }
+                  disabled={busy}
+                  onClick={() => void task(connect)}
+                >
+                  <span className={connected ? 'drive-status-dot connected' : 'drive-status-dot'} />
+                  {connected ? 'Drive connected' : 'Connect Drive'}
+                </button>
+                <button
+                  className="primary"
+                  disabled={busy || !b.brands.length || !b.registrations.length}
+                  onClick={openNew}
+                >
+                  <Plus size={16} /> Add expense
+                </button>
+              </div>
+            </div>
           </section>
           {(!b.brands.length || !b.registrations.length) && (
             <p className="document-help">

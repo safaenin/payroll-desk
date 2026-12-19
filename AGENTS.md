@@ -14,3 +14,7 @@ The user requires polished, consistent UI/UX for every feature. They have repeat
 - Preserve company records during verification; use unsaved UI interactions or isolated fixtures where possible.
 
 This preference applies to future work throughout the payroll app, including small additions such as filters.
+
+## Local app for user testing — explicit user requirement
+
+After building a feature or fixing an issue, start the app locally so the user can test it before closing the task. If the development server is already running, verify that it is available and reuse it. Keep the local app running for the user after verification rather than stopping it as test cleanup. Share the working local URL in the final response, normally http://127.0.0.1:5173/. If startup fails, explain the concrete blocker. Remove temporary verification fixtures without stopping the user's app.

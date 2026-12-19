@@ -4097,3 +4097,289 @@ input[type='number']::-webkit-outer-spin-button {
     min-height: 36px;
   }
 }
+
+.expense-filter-panel {
+  padding: 14px 18px;
+}
+.expense-filter-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.expense-filter-fields {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1;
+  min-width: 0;
+}
+.expense-brand-control,
+.expense-period-control {
+  font-size: 12px;
+  min-width: 0;
+  flex: 0 1 210px;
+}
+.expense-brand-control {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid #dbe3de;
+  border-radius: 8px;
+  background: #fff;
+  padding: 0 12px;
+  height: 40px;
+}
+.expense-brand-control > span {
+  font-size: 11px;
+  color: #7a8c80;
+  flex-shrink: 0;
+}
+.expense-brand-control select {
+  margin: 0;
+  display: block;
+  height: 38px;
+  border: 0;
+  padding: 0 2px;
+  background: transparent;
+  min-width: 0;
+  font-size: 12px;
+}
+.expense-filter-label {
+  display: block;
+}
+.expense-period-trigger {
+  margin-top: 0;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  gap: 9px;
+  border: 1px solid #dbe3de;
+  border-radius: 7px;
+  background: white;
+  font-size: 12px;
+  text-align: left;
+}
+.expense-period-trigger > span {
+  flex: 1;
+  white-space: nowrap;
+}
+.expense-period-trigger > svg {
+  flex-shrink: 0;
+  color: #6c8375;
+}
+.expense-period-trigger:hover {
+  border-color: #79a58b;
+  background: #fbfdfb;
+}
+.expense-filter-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.expense-filter-actions > button {
+  min-height: 40px;
+  white-space: nowrap;
+}
+.expense-month-dialog {
+  width: 350px;
+  max-width: calc(100vw - 32px);
+  padding: 22px;
+  border: 1px solid #dfe7df;
+  border-radius: 16px;
+  box-shadow: 0 24px 80px #19322230;
+  color: #304b38;
+}
+.expense-month-dialog::backdrop {
+  background: #182c254d;
+  backdrop-filter: blur(3px);
+}
+.expense-month-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+.expense-month-heading h2 {
+  font-size: 18px;
+}
+.expense-month-heading p {
+  font-size: 12px;
+  margin: 6px 0 0;
+}
+.expense-year-control {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 22px 0 16px;
+  padding: 6px;
+  border: 1px solid #e4eae3;
+  border-radius: 10px;
+  background: #f7faf6;
+}
+.expense-year-control > button {
+  width: 34px;
+  height: 34px;
+  border-radius: 7px;
+  color: #5d7b67;
+}
+.expense-year-control > button:hover {
+  background: #e9f0e8;
+}
+.expense-year-control label {
+  width: 96px;
+}
+.expense-year-control input {
+  font-size: 15px;
+  font-weight: 600;
+  text-align: center;
+  border: 0;
+  background: transparent;
+  padding: 5px 0;
+  appearance: textfield;
+}
+.expense-year-control input::-webkit-inner-spin-button,
+.expense-year-control input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+.expense-month-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.expense-month-grid button {
+  height: 44px;
+  border-radius: 9px;
+  font-size: 12px;
+  border: 1px solid #e6ece6;
+  background: #fff;
+}
+.expense-month-grid button:hover {
+  background: #f0f6ef;
+  border-color: #adc7b4;
+}
+.expense-month-grid button[aria-pressed='true'] {
+  background: #245c45;
+  color: white;
+  border-color: #245c45;
+  font-weight: 600;
+}
+.expense-month-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid #edf1eb;
+}
+.expense-month-footer button {
+  font-size: 11px;
+  color: #397052;
+  padding: 4px 0;
+}
+.expense-month-footer span {
+  font-size: 10px;
+  color: #8b998e;
+}
+.expense-year-error {
+  font-size: 11px;
+  color: #b35543;
+  margin-bottom: 10px;
+}
+@media (max-width: 650px) {
+  .expense-filter-panel {
+    padding: 14px;
+  }
+  .expense-filter-main {
+    gap: 14px;
+  }
+  .expense-filter-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    width: 100%;
+    gap: 10px;
+    flex-basis: 100%;
+  }
+  .expense-brand-control {
+    padding: 0 8px;
+    gap: 6px;
+  }
+  .expense-brand-control > span {
+    font-size: 10px;
+  }
+  .expense-brand-control select {
+    font-size: 11px;
+  }
+  .expense-period-trigger {
+    font-size: 11px;
+    gap: 6px;
+    padding: 0 8px;
+  }
+  .expense-filter-actions {
+    width: 100%;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .expense-filter-actions > .primary {
+    font-size: 12px;
+    padding: 10px 16px;
+  }
+}
+.expense-drive-button {
+  font-size: 11px;
+  white-space: nowrap;
+  color: #6c8073;
+  padding: 8px 10px;
+}
+.drive-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #b6beb8;
+  flex-shrink: 0;
+}
+.drive-status-dot.connected {
+  background: #4c986a;
+}
+.expense-period-tabs {
+  display: flex;
+  padding: 4px;
+  border-radius: 9px;
+  background: #f0f4ef;
+  margin-top: 20px;
+  gap: 4px;
+}
+.expense-period-tabs > button {
+  flex: 1;
+  border-radius: 7px;
+  padding: 9px 10px;
+  font-size: 12px;
+  color: #76887b;
+}
+.expense-period-tabs > button[aria-selected='true'] {
+  background: white;
+  color: #305c43;
+  box-shadow: 0 1px 4px #213f2410;
+  font-weight: 600;
+}
+.expense-range-form {
+  display: grid;
+  gap: 16px;
+  margin: 22px 0;
+}
+.expense-range-form label {
+  font-size: 12px;
+  color: #6a7d70;
+}
+.expense-range-form input {
+  margin-top: 7px;
+}
+.expense-range-form > .primary {
+  margin-top: 4px;
+}
