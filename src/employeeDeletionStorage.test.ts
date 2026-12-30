@@ -18,7 +18,7 @@ vi.mock('firebase/auth', () => ({
   signOut: vi.fn(),
   setPersistence: vi.fn(),
   browserLocalPersistence: {},
-  reauthenticateWithPopup: vi.fn(),
+  reauthenticateWithPopup: vi.fn(async () => ({ user: { uid: 'owner' } })),
 }));
 vi.mock('firebase/firestore', () => ({
   getFirestore: () => ({}),

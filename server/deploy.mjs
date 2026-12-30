@@ -60,6 +60,9 @@ const variables = [
   'VITE_OWNER_UID',
   'VITE_ADMIN_UIDS',
   'TEAM_ACCOUNT_ID',
+  'DRIVE_CLIENT_ID',
+  'DRIVE_REDIRECT_URI',
+  'DRIVE_OWNER_EMAIL',
 ]
   .filter((key) => process.env[key])
   .map((key) => {
@@ -85,6 +88,12 @@ await gcloud(
   '--memory=512Mi',
   '--no-invoker-iam-check',
   '--update-env-vars=^|^' + variables.join('|'),
+  ...(process.env.DRIVE_SECRET_VERSION
+    ? [
+        '--update-secrets=DRIVE_CLIENT_SECRET=payroll-team-drive-oauth:' +
+          process.env.DRIVE_SECRET_VERSION,
+      ]
+    : []),
 );
 
 const response = await fetch(origin + '/api/team/list', {

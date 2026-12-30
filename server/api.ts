@@ -18,7 +18,7 @@ import {
   type Actor,
 } from './accounts.ts';
 import { Problem, check, changes, workspace, project } from './permissions.ts';
-import { driveRequest, driveCallback } from './drive.ts';
+import { driveRequest, driveCallback, driveConnected } from './drive.ts';
 
 type Configuration = Record<string, string | undefined>;
 export function teamApi(env: Configuration) {
@@ -90,7 +90,10 @@ export function teamApi(env: Configuration) {
           role: actor.role.name,
           name: actor.member.name,
           temporary: actor.member.temporary,
-          drive: (await tx.get(team.collection('private').doc('drive'))).exists,
+          drive: driveConnected(
+            env,
+            (await tx.get(team.collection('private').doc('drive'))).data(),
+          ),
         };
       }
       if (action === 'event') {
@@ -226,7 +229,7 @@ export function teamApi(env: Configuration) {
         return {
           members: members.docs.map((d) => publicMember(d.data() as any)),
           roles: roles.docs.map((d) => d.data()),
-          drive: drive.exists,
+          drive: driveConnected(env, drive.data()),
           account,
         };
       }

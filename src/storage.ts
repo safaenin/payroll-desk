@@ -141,14 +141,21 @@ export async function saveCloud(previous: State, next: State): Promise<State> {
   }
   return { ...next, revision: previous.revision + 1 };
 }
+function requireDriveOwner() {
+  if (memberToken() || ownerUid() !== auth?.currentUser?.uid)
+    throw new Error('Only the payroll owner can connect the company Google Drive.');
+}
 export async function connectDrive() {
-  ownerUid();
+  requireDriveOwner();
   driveToken = '';
   const provider = new GoogleAuthProvider();
   provider.addScope('https://www.googleapis.com/auth/drive.file');
   provider.setCustomParameters({ prompt: 'consent', login_hint: auth!.currentUser!.email ?? '' });
   // Reauthenticate the owner instead of switching the Firebase account.
   const result = await reauthenticateWithPopup(auth!.currentUser!, provider);
+  requireDriveOwner();
+  if (result.user.uid !== env.VITE_OWNER_UID)
+    throw new Error('Choose the payroll owner’s Google account.');
   const token = GoogleAuthProvider.credentialFromResult(result)?.accessToken;
   if (!token) throw new Error('Google Drive authorization was not granted.');
   const response = await fetch(
@@ -178,7 +185,7 @@ async function driveError(response: Response) {
 }
 const driveQuote = (value: string) => value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 async function driveJson(path: string, init: RequestInit = {}) {
-  ownerUid();
+  requireDriveOwner();
   if (!driveToken) throw new Error('Connect Google Drive before organizing documents.');
   const response = await fetch('https://www.googleapis.com/drive/v3/files' + path, {
     ...init,
@@ -201,6 +208,7 @@ async function ensureFolder(
   };
   const q = [
     'trashed = false',
+    "'me' in owners",
     "mimeType = 'application/vnd.google-apps.folder'",
     `'${driveQuote(parent)}' in parents`,
     ...Object.entries(properties).map(
@@ -208,10 +216,17 @@ async function ensureFolder(
     ),
   ].join(' and ');
   const found = await driveJson(
-    '?' + new URLSearchParams({ q, fields: 'files(id,name)', pageSize: '100' }),
+    '?' +
+      new URLSearchParams({
+        q,
+        fields: 'files(id,name,shared,ownedByMe,driveId)',
+        pageSize: '100',
+      }),
   );
   if (found.files?.length) {
     const folder = found.files[0];
+    if (folder.shared || folder.ownedByMe === false || folder.driveId)
+      throw new Error('Use a private folder owned by the company Google Drive.');
     if (folder.name !== name)
       await driveJson('/' + encodeURIComponent(folder.id) + '?fields=id', {
         method: 'PATCH',
@@ -272,12 +287,13 @@ export async function uploadDrive(
     if (details) validateDocument(details);
     return { ...(await companyUpload(file, 'Documents', code)), code, ...details };
   }
-  ownerUid();
+  requireDriveOwner();
   if (details) validateDocument(details);
   if (file.size > 5 * 1024 * 1024) throw new Error('Choose a file no larger than 5 MB.');
   if (!code.trim()) throw new Error('Select an employee before uploading.');
   if (!driveToken) throw new Error('Click Connect Google Drive before uploading a file.');
   const folder = await employeeFolder(code, employeeName);
+  requireDriveOwner();
   const boundary = `payroll_${crypto.randomUUID()}`;
   const body = new Blob([
     `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n`,
@@ -484,7 +500,7 @@ async function expenseInvoiceFolder(brands: Brand[]) {
 }
 export async function uploadExpenseInvoice(file: File, expenseId: string, brands: Brand[]) {
   if (memberToken()) return companyUpload(file, 'Expenses', expenseId);
-  ownerUid();
+  requireDriveOwner();
   if (!driveToken) throw new Error('Connect Google Drive before uploading an invoice.');
   if (
     file.size > 5 * 1024 * 1024 ||
@@ -493,6 +509,7 @@ export async function uploadExpenseInvoice(file: File, expenseId: string, brands
   )
     throw new Error('Choose a PDF, JPEG, PNG or WebP invoice up to 5 MB.');
   const folder = await expenseInvoiceFolder(brands);
+  requireDriveOwner();
   const boundary = `invoice_${crypto.randomUUID()}`;
   const body = new Blob([
     `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n`,

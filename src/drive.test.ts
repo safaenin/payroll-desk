@@ -44,6 +44,24 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
+it('blocks other workspace admins from selecting their own Drive', async () => {
+  vi.stubEnv('VITE_OWNER_UID', 'company-owner');
+  vi.stubEnv('VITE_ADMIN_UIDS', 'owner');
+  const storage = await import('./storage');
+  await expect(storage.connectDrive()).rejects.toThrow('Only the payroll owner');
+  expect(mocks.reauth).not.toHaveBeenCalled();
+  expect(mocks.fetch).not.toHaveBeenCalled();
+});
+it('rejects an unrelated Google login before a document or invoice can be uploaded', async () => {
+  const storage = await import('./storage');
+  mocks.reauth.mockResolvedValueOnce({ user: { uid: 'different-account' } });
+  await expect(storage.connectDrive()).rejects.toThrow('payroll owner');
+  await expect(storage.uploadDrive(new File(['test'], 'x.txt'), 'E1')).rejects.toThrow('Connect');
+  await expect(storage.uploadExpenseInvoice(new File(['test'], 'x.pdf'), 'x', [])).rejects.toThrow(
+    'Connect',
+  );
+  expect(mocks.fetch).not.toHaveBeenCalled();
+});
 it('requests only drive.file and verifies access before uploading', async () => {
   const storage = await import('./storage');
   mocks.fetch

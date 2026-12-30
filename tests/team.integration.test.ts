@@ -152,6 +152,7 @@ describe.skipIf(!emulator)('team HTTP boundary', () => {
       TEAM_ACCOUNT_ID: 'sample',
       DRIVE_CLIENT_ID: 'fixture',
       DRIVE_CLIENT_SECRET: 'demo',
+      DRIVE_OWNER_EMAIL: 'owner@example.test',
       DRIVE_REDIRECT_URI: 'http://127.0.0.1/api/team/drive/callback',
     });
     const app = getApp('team'),
@@ -260,12 +261,22 @@ describe.skipIf(!emulator)('team HTTP boundary', () => {
       await call('drive/file', { area: 'Documents', id: 'missing' }, 409);
       const provider = global.fetch;
       const driveOps: string[] = [];
+      let driveAccount = 'member@example.test';
+      let driveId = 'company-id';
+      let shared = false;
       const stub = vi.spyOn(global, 'fetch').mockImplementation(async (url, opts) => {
         const path = String(url);
         if (path.startsWith('http://127.0.0.1:')) return provider(url, opts);
         driveOps.push(path);
         if (path.startsWith('https://oauth2.googleapis.com/token'))
-          return Response.json({ access_token: 'emulator-drive' });
+          return Response.json({
+            access_token: 'emulator-drive',
+            refresh_token: 'emulator-refresh',
+          });
+        if (path.includes('/drive/v3/about?'))
+          return Response.json({
+            user: { emailAddress: driveAccount, permissionId: driveId },
+          });
         if (path.includes('?alt=media'))
           return new Response('fixture content', {
             headers: { 'Content-Type': 'application/pdf' },
@@ -273,11 +284,52 @@ describe.skipIf(!emulator)('team HTTP boundary', () => {
         if (path.includes('uploadType=multipart'))
           return Response.json({ id: 'demo_doc1', name: 'employee.pdf' });
         if (path.includes('/drive/v3/files?'))
-          return Response.json({ files: [{ id: 'demo_folder' }] });
+          return Response.json({ files: [{ id: 'demo_folder', ownedByMe: true, shared }] });
         throw Error('Unexpected request');
       });
       try {
-        await team.collection('private').doc('drive').set({ refresh: 'emulator-refresh' });
+        await call('drive/connect', {}, 403);
+        const memberAuth = auth;
+        auth = 'Bearer test-admin';
+        const connect = async (expected: number) => {
+          const { url } = await call('drive/connect');
+          const params = new URL(url).searchParams;
+          expect(params.get('login_hint')).toBe('owner@example.test');
+          expect(params.get('scope')).toBe('https://www.googleapis.com/auth/drive.file');
+          const callback =
+            'http://127.0.0.1:' +
+            port +
+            '/api/team/drive/callback?code=fixture&state=' +
+            params.get('state');
+          expect((await provider(callback)).status).toBe(expected);
+          expect((await provider(callback)).status).toBe(403);
+        };
+        const connection = team.collection('private').doc('drive');
+        await connect(403);
+        expect((await connection.get()).exists).toBe(false);
+        driveAccount = 'owner@example.test';
+        await connect(200);
+        expect((await connection.get()).data()?.ownerId).toBe('company-id');
+        driveAccount = 'member@example.test';
+        await connect(403);
+        expect((await connection.get()).data()?.email).toBe('owner@example.test');
+        auth = memberAuth;
+        const sample = {
+          area: 'Documents',
+          target: 'E1',
+          name: 'example.pdf',
+          bytes: Buffer.from('sample').toString('base64'),
+          type: 'application/pdf',
+        };
+        await call('drive/upload', sample, 403);
+        driveAccount = 'owner@example.test';
+        driveId = 'replacement-account';
+        await call('drive/upload', sample, 403);
+        driveId = 'company-id';
+        shared = true;
+        await call('drive/upload', sample, 409);
+        expect(driveOps.some((url) => url.includes('/upload/'))).toBe(false);
+        shared = false;
         await call('drive/file', { area: 'Documents', id: 'other' }, 404);
         const reference = await call('drive/upload', {
           area: 'Documents',
