@@ -1,3 +1,4 @@
+import { TeamGate } from './TeamLogin';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
@@ -21,6 +22,8 @@ root.addEventListener(
 );
 createRoot(root).render(
   <React.StrictMode>
-    <App />
+    <TeamGate>
+      <App />
+    </TeamGate>
   </React.StrictMode>,
 );

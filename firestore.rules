@@ -38,6 +38,21 @@ service cloud.firestore {
         && note.pinned is bool && note.archived is bool && note.trashed is bool
         && note.createdAt is string && note.updatedAt is string;
     }
+    // Team credentials, roles, sessions and activity reads are server-only.
+    // Existing Google admins append their own save event in the workspace transaction.
+    match /teams/{uid}/activity/{event} {
+      allow create: if owner(uid)
+        && request.resource.data.keys().hasOnly(['actorId','actor','area','action','target','at','expiresAt'])
+        && request.resource.data.actorId == request.auth.uid
+        && request.resource.data.actor is string
+        && request.resource.data.area is string
+        && request.resource.data.action is string
+        && request.resource.data.target is string && request.resource.data.target.size() <= 240
+        && request.resource.data.at is string
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt > request.time + duration.value(363,'d')
+        && request.resource.data.expiresAt < request.time + duration.value(368,'d');
+    }
     match /owners/{uid}/{group}/{id} {
       allow read: if owner(uid);
       allow create: if owner(uid) && group == 'brandNotes' && validBrandNote(uid, id)

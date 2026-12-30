@@ -1,9 +1,11 @@
+import { activityExpiry } from './team';
+import { currentArea, memberToken, companyUpload, logAction } from './teamClient';
+import { groupDocuments, workspaceGroups, workspaceState } from './workspaceData';
 import { sameEmployee } from './employeeIdentity';
 import { commitCloudChanges } from './cloudTransaction';
 import { emptyBusiness, generateRecurring, type Brand } from './expenses';
-import { initializeApp } from 'firebase/app';
+
 import {
-  getAuth,
   GoogleAuthProvider,
   signInWithPopup,
   signOut,
@@ -16,29 +18,9 @@ import { type State, type FileRecord } from './domain';
 import { validateDocument, type DocumentDetails } from './documents';
 import { purgeEmployee, type EmployeeDeletion } from './employeeDeletion';
 
+import { app, auth, authorizedUser, firebaseConfigured } from './cloudAuth';
+export { auth, configured, firebaseConfigured } from './cloudAuth';
 const env = import.meta.env;
-const allowedAdminUids = String(env.VITE_ADMIN_UIDS ?? '')
-  .split(',')
-  .map((uid) => uid.trim())
-  .filter(Boolean);
-const authorizedUser = (uid: string) =>
-  uid === env.VITE_OWNER_UID || allowedAdminUids.includes(uid);
-export const firebaseConfigured = Boolean(
-  env.VITE_FIREBASE_API_KEY &&
-  env.VITE_FIREBASE_PROJECT_ID &&
-  env.VITE_FIREBASE_AUTH_DOMAIN &&
-  env.VITE_FIREBASE_APP_ID,
-);
-export const configured = firebaseConfigured && Boolean(env.VITE_OWNER_UID);
-const app = firebaseConfigured
-  ? initializeApp({
-      apiKey: env.VITE_FIREBASE_API_KEY,
-      authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
-      projectId: env.VITE_FIREBASE_PROJECT_ID,
-      appId: env.VITE_FIREBASE_APP_ID,
-    })
-  : null;
-export const auth = app ? getAuth(app) : null;
 const db = app ? getFirestore(app) : null;
 let driveToken = '';
 export async function login() {
@@ -67,62 +49,13 @@ function ownerUid() {
     throw new Error('Sign in with an authorized workspace owner or admin account first.');
   return env.VITE_OWNER_UID;
 }
-function groupDocuments(state: State): Record<string, unknown> {
-  const docs: Record<string, unknown> = {};
-  const business = state.business ?? emptyBusiness();
-  for (const [group, rows] of Object.entries({
-    businessBrands: business.brands,
-    businessRegistrations: business.registrations,
-    businessExpenses: business.expenses,
-    businessRecurrences: business.recurrences,
-  }))
-    for (const row of rows) docs[`${group}/${row.id}`] = row;
-  for (const note of state.brandNotes ?? []) docs[`brandNotes/${note.id}`] = note;
-  for (const d of state.fileDeletions ?? []) docs[`fileDeletions/${d.id}`] = d;
-  for (const a of state.advances ?? []) docs[`advances/${a.id}`] = a;
-  for (const e of [...state.employees, ...(state.mergedEmployees ?? [])])
-    docs[`employees/${encodeURIComponent(e.code)}`] = e;
-  for (const month of new Set(state.attendance.map((a) => a.date.slice(0, 7))))
-    docs[`attendance/${month}`] = {
-      rows: state.attendance.filter((a) => a.date.startsWith(month)),
-    };
-  for (const [month, rows] of Object.entries(state.adjustments))
-    docs[`adjustments/${month}`] = { rows };
-  for (const r of state.runs) docs[`runs/${r.month}`] = r;
-  for (const p of state.payments) docs[`payments/${p.id}`] = p;
-  for (const f of state.files) docs[`files/${f.id}`] = f;
-  for (const i of state.imports) docs[`imports/${i.id}`] = i;
-  docs['settings/coverage'] = state.coverage;
-  if (state.attendanceBonusExclusions !== undefined)
-    docs['settings/attendanceBonus'] = {
-      excludedRoles: state.attendanceBonusExclusions,
-      exactMatch: state.attendanceBonusExactMatch ?? false,
-    };
-  return docs;
-}
 export async function loadCloud(): Promise<State> {
   if (!db || !auth?.currentUser) throw new Error('Sign in first.');
   const root = `owners/${ownerUid()}`;
   // A revision read on each side detects concurrent writes during the multi-collection read.
   for (let attempt = 0; attempt < 3; attempt++) {
     const before = (await getDoc(doc(db, root, 'meta/revision'))).data()?.value ?? 0;
-    const names = [
-      'employees',
-      'attendance',
-      'adjustments',
-      'runs',
-      'payments',
-      'files',
-      'imports',
-      'settings',
-      'advances',
-      'fileDeletions',
-      'businessBrands',
-      'businessRegistrations',
-      'businessExpenses',
-      'businessRecurrences',
-      'brandNotes',
-    ];
+    const names = workspaceGroups;
     const snapshots = await Promise.all(names.map((n) => getDocs(collection(db!, root, n))));
     const metadata = (await getDoc(doc(db, root, 'meta/revision'))).data();
     const after = metadata?.value ?? 0;
@@ -130,38 +63,30 @@ export async function loadCloud(): Promise<State> {
     const data = Object.fromEntries(
       names.map((n, i) => [n, snapshots[i].docs.map((d) => ({ id: d.id, data: d.data() }))]),
     );
-    return {
-      business: {
-        brands: data.businessBrands.map((d) => d.data),
-        registrations: data.businessRegistrations.map((d) => d.data),
-        expenses: data.businessExpenses.map((d) => d.data),
-        recurrences: data.businessRecurrences.map((d) => d.data),
-      },
-      brandNotes: data.brandNotes.map((d) => d.data),
-      revision: after,
-      employeeDeletion: metadata?.employeeDeletion ?? null,
-      fileDeletions: data.fileDeletions.map((d) => d.data),
-      advances: data.advances.map((d) => d.data),
-      employees: data.employees.map((d) => d.data).filter((e) => !e.mergedInto),
-      mergedEmployees: data.employees.map((d) => d.data).filter((e) => e.mergedInto),
-      attendance: data.attendance.flatMap((d) => d.data.rows),
-      adjustments: Object.fromEntries(data.adjustments.map((d) => [d.id, d.data.rows])),
-      runs: data.runs.map((d) => d.data),
-      payments: data.payments.map((d) => d.data),
-      files: data.files.map((d) => d.data),
-      imports: data.imports.map((d) => d.data),
-      ...(data.settings.find((d) => d.id === 'attendanceBonus')
-        ? {
-            attendanceBonusExactMatch:
-              data.settings.find((d) => d.id === 'attendanceBonus')!.data.exactMatch === true,
-            attendanceBonusExclusions: data.settings.find((d) => d.id === 'attendanceBonus')!.data
-              .excludedRoles,
-          }
-        : {}),
-      coverage: data.settings.find((d) => d.id === 'coverage')?.data ?? {},
-    } as State;
+    return workspaceState(data, after, metadata);
   }
   throw new Error('Records changed while loading. Reload and try again.');
+}
+// The audit event commits in the same transaction as the admin's change.
+function recordChange(
+  tx: import('firebase/firestore').Transaction,
+  action: string,
+  target: string,
+  area = currentArea,
+) {
+  const admin = auth?.currentUser;
+  if (!admin || !db) return;
+  const now = new Date();
+  const expiry = activityExpiry(now);
+  tx.set(doc(collection(db, 'teams', ownerUid(), 'activity')), {
+    actorId: admin.uid,
+    actor: admin.displayName || admin.email || 'Admin',
+    area,
+    action,
+    target: target.slice(0, 240),
+    at: now.toISOString(),
+    expiresAt: expiry,
+  });
 }
 export async function saveCloud(previous: State, next: State): Promise<State> {
   if (!db || !auth?.currentUser) throw new Error('Sign in before saving.');
@@ -182,7 +107,15 @@ export async function saveCloud(previous: State, next: State): Promise<State> {
       );
   const root = `owners/${ownerUid()}`;
   try {
-    await commitCloudChanges(db, root, previous.revision, changed, removedNotes);
+    const paths = [...changed.map(([key]) => key), ...removedNotes];
+    const action = removedNotes.length
+      ? 'Deleted'
+      : paths.some((path) => path.startsWith('imports/'))
+        ? 'Imported'
+        : 'Saved';
+    await commitCloudChanges(db, root, previous.revision, changed, removedNotes, (tx) =>
+      recordChange(tx, action, paths.join(', ')),
+    );
   } catch (error) {
     if (
       error &&
@@ -335,6 +268,10 @@ export async function uploadDrive(
   details?: DocumentDetails,
   employeeName = code,
 ): Promise<FileRecord> {
+  if (memberToken()) {
+    if (details) validateDocument(details);
+    return { ...(await companyUpload(file, 'Documents', code)), code, ...details };
+  }
   ownerUid();
   if (details) validateDocument(details);
   if (file.size > 5 * 1024 * 1024) throw new Error('Choose a file no larger than 5 MB.');
@@ -370,6 +307,7 @@ export async function uploadDrive(
   );
   if (!res.ok) throw new Error(await driveError(res));
   const data = await res.json();
+  logAction('Uploaded', data.id + ' · ' + code, 'Documents');
   return {
     id: data.id,
     name: data.name,
@@ -421,6 +359,7 @@ export async function startEmployeeDeletion(previous: State, code: string): Prom
       throw new Error('Another employee deletion is already pending. Reload to continue it.');
     if ((metadata?.value ?? 0) !== previous.revision)
       throw new Error('Records changed in another session. Reload and review the deletion again.');
+    recordChange(tx, 'Started employee deletion', code, 'Employees');
     tx.set(ref, { value: previous.revision + 1, employeeDeletion: job });
   });
   return { ...previous, revision: previous.revision + 1, employeeDeletion: job };
@@ -495,6 +434,7 @@ async function continueEmployeeDeletion(progress: (message: string) => void): Pr
         if (path in newDocs) tx.set(doc(db!, root, path), newDocs[path]);
         else tx.delete(doc(db!, root, path));
       }
+      if (!operations.length) recordChange(tx, 'Deleted employee', job.code, 'Employees');
       tx.set(
         ref,
         operations.length
@@ -543,6 +483,7 @@ async function expenseInvoiceFolder(brands: Brand[]) {
   );
 }
 export async function uploadExpenseInvoice(file: File, expenseId: string, brands: Brand[]) {
+  if (memberToken()) return companyUpload(file, 'Expenses', expenseId);
   ownerUid();
   if (!driveToken) throw new Error('Connect Google Drive before uploading an invoice.');
   if (
@@ -578,6 +519,7 @@ export async function uploadExpenseInvoice(file: File, expenseId: string, brands
   if (!response.ok) throw new Error(await driveError(response));
   const data = await response.json();
   if (!data.id) throw new Error('Drive did not confirm the invoice upload.');
+  logAction('Uploaded', data.id + ' · ' + expenseId, 'Expenses');
   return {
     id: data.id,
     name: data.name,
@@ -623,6 +565,7 @@ export async function deleteExpense(
       if (!expense) throw new Error('Expense no longer exists. Reload the workspace.');
       if (finish) {
         tx.delete(expenseRef);
+        recordChange(tx, 'Deleted expense', id, 'Expenses');
         tx.set(metaRef, { value: state.revision + 1 });
       } else {
         tx.set(expenseRef, { ...expense, deletion: { remainingFileIds: remaining } });

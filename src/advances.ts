@@ -1,4 +1,4 @@
-import { sameEmployee } from './employeeIdentity';
+import { sameEmployee } from './employeeIdentity.ts';
 import type { State } from './domain';
 
 export type Installment = { month: string; amount: number };

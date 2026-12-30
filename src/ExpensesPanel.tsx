@@ -1,3 +1,5 @@
+import { openFile, logAction, memberToken } from './teamClient';
+import { useAccess } from './TeamLogin';
 import ExpensePeriodPicker from './ExpensePeriodPicker';
 import { expenseMonthRange } from './expensePeriod';
 import { sameEmployee } from './employeeIdentity';
@@ -85,6 +87,7 @@ export default function ExpensesPanel({
   task,
   remove,
 }: Props) {
+  const { admin, write, member } = useAccess('Expenses');
   const b = state.business ?? emptyBusiness();
   const [activeView, setActiveView] = useState<'expenses' | 'brands'>('expenses');
   const [brand, setBrand] = useState(''),
@@ -140,6 +143,7 @@ export default function ExpensesPanel({
         <div className="message error" role="status">
           <span>An expense deletion needs to be completed before other changes can be saved.</span>
           <button
+            hidden={!admin}
             className="text-button"
             disabled={busy}
             onClick={() => {
@@ -199,6 +203,7 @@ export default function ExpensesPanel({
               </div>
               <div className="expense-filter-actions">
                 <button
+                  hidden={!admin}
                   className="expense-drive-button"
                   aria-label={connected ? 'Reconnect Google Drive' : 'Connect Google Drive'}
                   title={
@@ -213,8 +218,9 @@ export default function ExpensesPanel({
                   {connected ? 'Drive connected' : 'Connect Drive'}
                 </button>
                 <button
+                  hidden={!write}
                   className="primary"
-                  disabled={busy || !b.brands.length || !b.registrations.length}
+                  disabled={!write || busy || !b.brands.length || !b.registrations.length}
                   onClick={openNew}
                 >
                   <Plus size={16} /> Add expense
@@ -225,7 +231,11 @@ export default function ExpensesPanel({
           {(!b.brands.length || !b.registrations.length) && (
             <p className="document-help">
               Start by adding a brand and its legal business.
-              <button className="text-button" onClick={() => setActiveView('brands')}>
+              <button
+                hidden={!write}
+                className="text-button"
+                onClick={() => setActiveView('brands')}
+              >
                 Set up brands
               </button>
             </p>
@@ -372,11 +382,15 @@ export default function ExpensesPanel({
                             <button
                               className="text-button"
                               disabled={busy}
-                              onClick={() => setView(e)}
+                              onClick={() => {
+                                logAction('Opened', e.id, 'Expenses');
+                                setView(e);
+                              }}
                             >
                               Details
                             </button>
                             <button
+                              hidden={!write}
                               className="text-button"
                               disabled={busy || Boolean(e.deletion)}
                               onClick={() => {
@@ -388,6 +402,7 @@ export default function ExpensesPanel({
                               Edit / attach invoice
                             </button>
                             <button
+                              hidden={!write}
                               className="text-button"
                               disabled={busy || Boolean(e.deletion) || paid(e) >= e.amount}
                               onClick={() => {
@@ -398,6 +413,7 @@ export default function ExpensesPanel({
                               Record payment
                             </button>
                             <button
+                              hidden={!write}
                               className="text-button"
                               disabled={busy || Boolean(e.deletion)}
                               onClick={() => {
@@ -416,6 +432,7 @@ export default function ExpensesPanel({
                               Make recurring
                             </button>
                             <button
+                              hidden={!admin}
                               className="text-button expense-delete-action"
                               disabled={busy}
                               onClick={() => {
@@ -509,6 +526,7 @@ export default function ExpensesPanel({
                 </p>
               </div>
               <button
+                hidden={!write}
                 className="secondary"
                 disabled={busy}
                 onClick={() =>
@@ -523,8 +541,9 @@ export default function ExpensesPanel({
                 Check schedule
               </button>
               <button
+                hidden={!write}
                 className="primary"
-                disabled={busy || !b.brands.length || !b.registrations.length}
+                disabled={!write || busy || !b.brands.length || !b.registrations.length}
                 onClick={() => {
                   const template = { ...newExpense(b, brand || undefined), category: 'Software' };
                   setSchedule({
@@ -553,8 +572,9 @@ export default function ExpensesPanel({
                 </div>
                 <div className="expense-actions">
                   <button
+                    hidden={!write}
                     className="text-button"
-                    disabled={busy || r.status === 'cancelled'}
+                    disabled={!write || busy || r.status === 'cancelled'}
                     onClick={() => {
                       setSchedule(r);
                       setEditing(r.template);
@@ -562,7 +582,7 @@ export default function ExpensesPanel({
                   >
                     Edit future expenses
                   </button>
-                  {r.status !== 'cancelled' && (
+                  {write && r.status !== 'cancelled' && (
                     <>
                       <button
                         className="text-button"
@@ -594,6 +614,7 @@ export default function ExpensesPanel({
                         {r.status === 'active' ? 'Pause' : 'Resume today'}
                       </button>
                       <button
+                        hidden={!admin}
                         className="text-button"
                         disabled={busy}
                         onClick={() =>
@@ -844,7 +865,12 @@ export default function ExpensesPanel({
           <h3>Invoices</h3>
           {view.invoices.map((i) => (
             <p key={i.id}>
-              <a href={i.url} target="_blank" rel="noreferrer">
+              <a
+                onClick={(e) => openFile(e, 'Expenses', i.id, i.name)}
+                href={i.url}
+                target="_blank"
+                rel="noreferrer"
+              >
                 {i.name}
               </a>
             </p>
@@ -1172,6 +1198,13 @@ function ExpenseEditor({
         onSubmit={(ev) => {
           ev.preventDefault();
           if (saveLock.current || busy) return;
+          if (file && !schedule && !connected && memberToken()) {
+            void dialogTask.run(async () => {
+              throw Error('Ask an admin to connect company Drive first.');
+            });
+            return;
+          }
+
           if (file && !schedule && !connected && !driveAccess.current) {
             dialogTask.clear();
             setNeedsDrive(true);
@@ -1318,7 +1351,12 @@ function ExpenseEditor({
               )}
               {invoices.map((i) => (
                 <p key={i.id}>
-                  <a href={i.url} target="_blank" rel="noreferrer">
+                  <a
+                    onClick={(e) => openFile(e, 'Expenses', i.id, i.name)}
+                    href={i.url}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
                     {i.name}
                   </a>
                 </p>

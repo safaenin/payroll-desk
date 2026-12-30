@@ -1,3 +1,5 @@
+import { logAction } from './teamClient';
+import { useAccess } from './TeamLogin';
 import { Archive, NotebookPen, Pin, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { BrandNote, State } from './domain';
@@ -36,6 +38,7 @@ type Props = {
 };
 
 export default function NotesPanel({ state, busy, save }: Props) {
+  const { admin, write, member } = useAccess('Notes');
   const brands = [...(state.business?.brands ?? [])].sort((a, b) => a.name.localeCompare(b.name));
   const brandNames = new Map(brands.map(({ id, name }) => [id, name]));
   const allNotes = state.brandNotes ?? [];
@@ -81,7 +84,12 @@ export default function NotesPanel({ state, busy, save }: Props) {
               </button>
             ))}
           </div>
-          <button className="primary" disabled={busy || !brands.length} onClick={newNote}>
+          <button
+            className="primary"
+            hidden={!write}
+            disabled={busy || !brands.length}
+            onClick={newNote}
+          >
             <Plus size={16} aria-hidden="true" /> New note
           </button>
         </div>
@@ -137,7 +145,14 @@ export default function NotesPanel({ state, busy, save }: Props) {
         <ul className="notes-grid">
           {visible.map((note) => (
             <li key={note.id}>
-              <button className="panel note-card" disabled={busy} onClick={() => setEditor(note)}>
+              <button
+                className="panel note-card"
+                disabled={busy}
+                onClick={() => {
+                  logAction('Opened', note.id, 'Notes');
+                  setEditor(note);
+                }}
+              >
                 <span className="note-card-top">
                   <span className="note-brand">
                     {brandNames.get(note.brandId) ?? 'Unknown brand'}
@@ -221,7 +236,8 @@ function NoteEditor({
     draft.body !== note.body ||
     draft.brandId !== note.brandId ||
     draft.pinned !== note.pinned;
-  const editable = !note.trashed;
+  const { write, admin } = useAccess('Notes');
+  const editable = write && !note.trashed;
   const valid = Boolean(
     draft.brandId && (draft.title.trim() || noteBodyPlainText(draft.body).trim()),
   );
@@ -269,7 +285,13 @@ function NoteEditor({
     >
       <div className="modal-heading">
         <h2 id="note-editor-heading">
-          {note.trashed ? 'Note in Trash' : existing ? 'Edit note' : 'New note'}
+          {!write
+            ? 'View note'
+            : note.trashed
+              ? 'Note in Trash'
+              : existing
+                ? 'Edit note'
+                : 'New note'}
         </h2>
         <button
           className="icon-button"
@@ -384,11 +406,12 @@ function NoteEditor({
           </div>
         ) : (
           <div className="note-editor-footer">
-            {existing && (
+            {existing && write && (
               <div className="note-editor-actions note-management">
                 {note.trashed ? (
                   <>
                     <button
+                      hidden={!admin}
                       type="button"
                       className="text-button note-destructive"
                       disabled={saving}
@@ -426,6 +449,7 @@ function NoteEditor({
                       <Archive size={15} /> {note.archived ? 'Unarchive' : 'Archive'}
                     </button>
                     <button
+                      hidden={!admin}
                       type="button"
                       className="text-button note-destructive"
                       disabled={saving || dirty}
@@ -447,7 +471,11 @@ function NoteEditor({
                 >
                   Cancel
                 </button>
-                <button className="primary" disabled={saving || !valid || (existing && !dirty)}>
+                <button
+                  className="primary"
+                  hidden={!write}
+                  disabled={saving || !valid || (existing && !dirty)}
+                >
                   {saving ? 'Saving…' : 'Save note'}
                 </button>
               </div>

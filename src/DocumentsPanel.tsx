@@ -1,3 +1,5 @@
+import { openFile, logAction } from './teamClient';
+import { useAccess } from './TeamLogin';
 import { sameEmployee } from './employeeIdentity';
 import EmployeePicker from './EmployeePicker';
 import DocumentUploadProgress, { type UploadProgress } from './DocumentUploadProgress';
@@ -31,6 +33,7 @@ export default function DocumentsPanel({
   save: (next: State, message: string, previous?: State) => Promise<State>;
   task: (fn: () => Promise<void>) => Promise<void>;
 }) {
+  const { admin, write, member } = useAccess('Documents');
   const [code, setCode] = useState(''),
     [documentType, setType] = useState('aadhaar'),
     [effectiveDate, setDate] = useState(''),
@@ -62,6 +65,7 @@ export default function DocumentsPanel({
     setDeleteTarget(null);
     try {
       await trashDriveFile(file.id);
+      logAction('Deleted', file.id, 'Documents');
       await save(
         completeDocumentDeletion(current, file.id),
         'Document deleted and moved to Google Drive Trash.',
@@ -81,16 +85,30 @@ export default function DocumentsPanel({
           <h2>Employee documents</h2>
           <p>Files belong to an employee code. Every upload is kept as a separate record.</p>
         </div>
-        <button className="secondary" disabled={!cloud || busy} onClick={() => void task(connect)}>
+        <button
+          hidden={!admin}
+          className="secondary"
+          disabled={!cloud || busy}
+          onClick={() => void task(connect)}
+        >
           {connected ? 'Reconnect Google Drive' : 'Connect Google Drive'}
         </button>
       </div>
       <div className="settings-body">
-        <p>
-          Drive folder: employees / name-employeeCode. Employee codes keep same-name employees
-          separate.
-        </p>
+        {member ? (
+          <p>
+            {connected
+              ? 'Company Drive connected.'
+              : 'Ask an admin to connect company Drive from Team.'}
+          </p>
+        ) : (
+          <p>
+            Drive folder: employees / name-employeeCode. Employee codes keep same-name employees
+            separate.
+          </p>
+        )}
         <button
+          hidden={!admin}
           className="secondary"
           disabled={!cloud || !connected || busy}
           onClick={() => void task(() => organizeEmployeeDocuments(state, setOrganization))}
@@ -123,65 +141,67 @@ export default function DocumentsPanel({
                 );
               })}
             </div>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void task(async () => {
-                  validateDocument({ documentType, effectiveDate, note });
-                  input.current?.click();
-                });
-              }}
-            >
-              <div className="form-grid">
+            {write && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void task(async () => {
+                    validateDocument({ documentType, effectiveDate, note });
+                    input.current?.click();
+                  });
+                }}
+              >
+                <div className="form-grid">
+                  <label>
+                    Document type
+                    <select
+                      value={documentType}
+                      disabled={busy}
+                      onChange={(e) => {
+                        setType(e.target.value);
+                        setDate('');
+                        setNote('');
+                      }}
+                    >
+                      {DOCUMENT_TYPES.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    {documentType === 'signed-offer-letter'
+                      ? 'Offer effective date'
+                      : 'Document date (optional)'}
+                    <input
+                      type="date"
+                      required={documentType === 'signed-offer-letter'}
+                      disabled={busy}
+                      value={effectiveDate}
+                      onChange={(e) => setDate(e.target.value)}
+                    />
+                  </label>
+                </div>
                 <label>
-                  Document type
-                  <select
-                    value={documentType}
-                    disabled={busy}
-                    onChange={(e) => {
-                      setType(e.target.value);
-                      setDate('');
-                      setNote('');
-                    }}
-                  >
-                    {DOCUMENT_TYPES.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  {documentType === 'signed-offer-letter'
-                    ? 'Offer effective date'
-                    : 'Document date (optional)'}
+                  Role / promotion or document note (optional)
                   <input
-                    type="date"
-                    required={documentType === 'signed-offer-letter'}
+                    value={note}
                     disabled={busy}
-                    value={effectiveDate}
-                    onChange={(e) => setDate(e.target.value)}
+                    onChange={(e) => setNote(e.target.value)}
+                    placeholder="e.g. Promoted to Shift-Incharge"
                   />
                 </label>
-              </div>
-              <label>
-                Role / promotion or document note (optional)
-                <input
-                  value={note}
-                  disabled={busy}
-                  onChange={(e) => setNote(e.target.value)}
-                  placeholder="e.g. Promoted to Shift-Incharge"
-                />
-              </label>
-              <p className="document-help">
-                Signed offer letters are kept by effective date. Uploading a promotion letter
-                preserves all earlier letters and does not change payroll wages automatically.
-              </p>
-              <button className="primary" disabled={!cloud || !connected || busy}>
-                Choose file and upload
-              </button>
-              <small>Up to 5 MB per file. Files remain private in Google Drive.</small>
-            </form>
+                <p className="document-help">
+                  Signed offer letters are kept by effective date. Uploading a promotion letter
+                  preserves all earlier letters and does not change payroll wages automatically.
+                </p>
+                <button className="primary" disabled={!cloud || !connected || busy}>
+                  Choose file and upload
+                </button>
+                <small>Up to 5 MB per file. Files remain private in Google Drive.</small>
+              </form>
+            )}
           </>
         )}
         {!cloud && <p>Sign in to your Firestore workspace to upload employee documents.</p>}
@@ -191,7 +211,12 @@ export default function DocumentsPanel({
               <p>
                 The file is in Drive but its employee link is not saved yet. Do not upload it again.
               </p>
-              <a href={pendingLink.url} target="_blank" rel="noreferrer">
+              <a
+                onClick={(e) => openFile(e, 'Documents', pendingLink.id, pendingLink.name)}
+                href={pendingLink.url}
+                target="_blank"
+                rel="noreferrer"
+              >
                 Open uploaded file
               </a>
               <button
@@ -290,7 +315,12 @@ export default function DocumentsPanel({
                     'Unclassified (earlier upload)'}
                 </td>
                 <td>
-                  <a href={f.url} target="_blank" rel="noreferrer">
+                  <a
+                    onClick={(e) => openFile(e, 'Documents', f.id, f.name)}
+                    href={f.url}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
                     <FileText size={13} /> {f.name}
                   </a>
                 </td>
@@ -299,6 +329,7 @@ export default function DocumentsPanel({
                 <td>{f.uploadedAt.slice(0, 10)}</td>
                 <td>
                   <button
+                    hidden={!admin}
                     className="text-button"
                     disabled={!cloud || !connected || busy}
                     onClick={() => setDeleteTarget(f)}
@@ -365,6 +396,7 @@ export default function DocumentsPanel({
                   {file.code} · Removed from checklist; moving to Drive Trash is pending.
                 </small>
                 <button
+                  hidden={!admin}
                   className="secondary"
                   disabled={!cloud || !connected || busy}
                   onClick={() => void task(() => remove(file))}

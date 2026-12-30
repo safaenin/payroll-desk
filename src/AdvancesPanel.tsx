@@ -1,3 +1,4 @@
+import { useAccess } from './TeamLogin';
 import { employeeCode as resolveEmployeeCode, sameEmployee } from './employeeIdentity';
 import EmployeePicker from './EmployeePicker';
 import { useEffect, useRef, useState } from 'react';
@@ -12,6 +13,7 @@ type Props = {
   save: (next: State, message: string) => Promise<void>;
 };
 export default function Advances({ state, busy, month, save }: Props) {
+  const { admin, write, member } = useAccess('Advances');
   const [editing, setEditing] = useState<Advance | null | undefined>(),
     [error, setError] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
@@ -53,8 +55,9 @@ export default function Advances({ state, busy, month, save }: Props) {
             <p>Record money already paid. Plan partial or full recovery from future salaries.</p>
           </div>
           <button
+            hidden={!write}
             className="primary"
-            disabled={busy || !state.employees.length}
+            disabled={!write || busy || !state.employees.length}
             onClick={() => {
               setError('');
               setEditing(null);
@@ -142,8 +145,9 @@ export default function Advances({ state, busy, month, save }: Props) {
                       </td>
                       <td>
                         <button
+                          hidden={!write}
                           className="text-button"
-                          disabled={busy || remaining === 0}
+                          disabled={!write || busy || remaining === 0}
                           onClick={() => {
                             setError('');
                             setEditing(a);

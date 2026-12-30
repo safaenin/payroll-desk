@@ -7,6 +7,7 @@ export async function commitCloudChanges(
   revision: number,
   changes: [string, unknown][],
   removals: string[] = [],
+  record?: (tx: import('firebase/firestore').Transaction) => void,
 ) {
   await runTransaction(db, async (tx) => {
     const ref = doc(db, root, 'meta/revision');
@@ -21,5 +22,6 @@ export async function commitCloudChanges(
     for (const [path, value] of changes) tx.set(doc(db, root, path), value);
     for (const path of removals) tx.delete(doc(db, root, path));
     tx.set(ref, { value: current + 1 });
+    record?.(tx);
   });
 }

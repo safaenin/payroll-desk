@@ -1,3 +1,5 @@
+import { openFile, logAction } from './teamClient';
+import { useAccess } from './TeamLogin';
 import { sameEmployee } from './employeeIdentity';
 import { AlertTriangle, CheckCircle2, FileText } from 'lucide-react';
 import { type Employee, type State, monthDates, rateLabel } from './domain';
@@ -5,6 +7,8 @@ import { activeDocuments, DOCUMENT_TYPES } from './documents';
 import { attendanceCounts, attendanceLabels } from './attendanceEditor';
 
 export default function EmployeeDetail({ employee, state }: { employee: Employee; state: State }) {
+  const attendanceAccess = useAccess('Attendance').read;
+  const documentsAccess = useAccess('Documents').read;
   const today = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Kolkata',
     year: 'numeric',
@@ -30,7 +34,9 @@ export default function EmployeeDetail({ employee, state }: { employee: Employee
     !rate && 'Current wage',
     !employee.offerSent && 'Offer letter not marked as sent',
   ].filter(Boolean);
-  const missingDocs = DOCUMENT_TYPES.filter((t) => !files.some((f) => f.documentType === t.id));
+  const missingDocs = !documentsAccess
+    ? []
+    : DOCUMENT_TYPES.filter((t) => !files.some((f) => f.documentType === t.id));
   const incomplete = missingFields.length + missingDocs.length;
   const missingDates = monthDates(month).filter(
     (date) => date <= today && !rows.some((r) => r.date === date),
@@ -63,7 +69,7 @@ export default function EmployeeDetail({ employee, state }: { employee: Employee
           <p>
             {incomplete
               ? 'Missing information is highlighted below.'
-              : 'Required details and documents are complete.'}
+              : 'Required details are complete.'}
           </p>
         </div>
       </div>
@@ -107,91 +113,105 @@ export default function EmployeeDetail({ employee, state }: { employee: Employee
           ))}
         </dl>
       </section>
-      <section>
-        <div className="employee-detail-section-title">
-          <h3>Current-month attendance</h3>
-          <span>{title}</span>
-        </div>
-        <div className="employee-detail-counts">
-          {Object.entries(attendanceLabels).map(([key, label]) => (
-            <div key={key}>
-              <strong>{counts[key] || 0}</strong>
-              <span>{label}</span>
-            </div>
-          ))}
-        </div>
-        <p className="employee-detail-caption">
-          {payable} payable days · {missingDates} unrecorded dates through today · ? Pending
-        </p>
-        {!rows.length && (
-          <p className="employee-detail-empty">
-            No attendance recorded for {title}. Unrecorded dates are not counted as absent.
+      {attendanceAccess && (
+        <section>
+          <div className="employee-detail-section-title">
+            <h3>Current-month attendance</h3>
+            <span>{title}</span>
+          </div>
+          <div className="employee-detail-counts">
+            {Object.entries(attendanceLabels).map(([key, label]) => (
+              <div key={key}>
+                <strong>{counts[key] || 0}</strong>
+                <span>{label}</span>
+              </div>
+            ))}
+          </div>
+          <p className="employee-detail-caption">
+            {payable} payable days · {missingDates} unrecorded dates through today · ? Pending
           </p>
-        )}
-        <div className="employee-detail-calendar" aria-label={`Attendance for ${title}`}>
-          {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
-            <span className="detail-weekday" key={d}>
-              {d}
-            </span>
-          ))}
-          {Array.from({ length: new Date(`${month}-01T00:00:00Z`).getUTCDay() }, (_, i) => (
-            <span key={`blank-${i}`} />
-          ))}
-          {monthDates(month).map((date) => {
-            const row = rows.find((r) => r.date === date);
+          {!rows.length && (
+            <p className="employee-detail-empty">
+              No attendance recorded for {title}. Unrecorded dates are not counted as absent.
+            </p>
+          )}
+          <div className="employee-detail-calendar" aria-label={`Attendance for ${title}`}>
+            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
+              <span className="detail-weekday" key={d}>
+                {d}
+              </span>
+            ))}
+            {Array.from({ length: new Date(`${month}-01T00:00:00Z`).getUTCDay() }, (_, i) => (
+              <span key={`blank-${i}`} />
+            ))}
+            {monthDates(month).map((date) => {
+              const row = rows.find((r) => r.date === date);
+              return (
+                <div
+                  key={date}
+                  className={`detail-day ${row?.status === 'P' ? 'present' : row?.status === 'A' ? 'absent' : ''} ${date > today ? 'future' : ''}`}
+                  title={`${date}: ${row ? `${attendanceLabels[row.status] ?? row.status}, ${row.payable} payable days` : date > today ? 'Upcoming' : 'Not recorded'}`}
+                >
+                  <span>{Number(date.slice(-2))}</span>
+                  <strong>{row?.status === 'Pending' ? '?' : row?.status || '—'}</strong>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+      {documentsAccess && (
+        <section>
+          <h3>Documents</h3>
+          <p className="employee-detail-caption">Files linked to this employee in Google Drive.</p>
+          {DOCUMENT_TYPES.map((type) => {
+            const matching = files.filter((f) => f.documentType === type.id);
             return (
-              <div
-                key={date}
-                className={`detail-day ${row?.status === 'P' ? 'present' : row?.status === 'A' ? 'absent' : ''} ${date > today ? 'future' : ''}`}
-                title={`${date}: ${row ? `${attendanceLabels[row.status] ?? row.status}, ${row.payable} payable days` : date > today ? 'Upcoming' : 'Not recorded'}`}
-              >
-                <span>{Number(date.slice(-2))}</span>
-                <strong>{row?.status === 'Pending' ? '?' : row?.status || '—'}</strong>
+              <div className="employee-detail-document" key={type.id}>
+                <div className="employee-detail-document-title">
+                  <FileText size={18} />
+                  <strong>{type.label}</strong>
+                  <span className={`badge ${matching.length ? 'green' : 'amber'}`}>
+                    {matching.length ? `${matching.length} uploaded` : 'Required · not uploaded'}
+                  </span>
+                </div>
+                {matching.map((file) => (
+                  <div className="employee-detail-file" key={file.id}>
+                    <a
+                      onClick={(e) => openFile(e, 'Documents', file.id, file.name)}
+                      href={file.url}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {file.name}
+                    </a>
+                    <small>
+                      {file.effectiveDate ? `Effective ${file.effectiveDate} · ` : ''}Uploaded{' '}
+                      {file.uploadedAt.slice(0, 10)}
+                    </small>
+                    {file.note && <p>{file.note}</p>}
+                  </div>
+                ))}
               </div>
             );
           })}
-        </div>
-      </section>
-      <section>
-        <h3>Documents</h3>
-        <p className="employee-detail-caption">Files linked to this employee in Google Drive.</p>
-        {DOCUMENT_TYPES.map((type) => {
-          const matching = files.filter((f) => f.documentType === type.id);
-          return (
-            <div className="employee-detail-document" key={type.id}>
-              <div className="employee-detail-document-title">
-                <FileText size={18} />
-                <strong>{type.label}</strong>
-                <span className={`badge ${matching.length ? 'green' : 'amber'}`}>
-                  {matching.length ? `${matching.length} uploaded` : 'Required · not uploaded'}
-                </span>
+          {files
+            .filter((f) => !DOCUMENT_TYPES.some((t) => t.id === f.documentType))
+            .map((file) => (
+              <div className="employee-detail-file" key={file.id}>
+                <a
+                  onClick={(e) => openFile(e, 'Documents', file.id, file.name)}
+                  href={file.url}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {file.name}
+                </a>
+                <small>Other document</small>
               </div>
-              {matching.map((file) => (
-                <div className="employee-detail-file" key={file.id}>
-                  <a href={file.url} target="_blank" rel="noreferrer">
-                    {file.name}
-                  </a>
-                  <small>
-                    {file.effectiveDate ? `Effective ${file.effectiveDate} · ` : ''}Uploaded{' '}
-                    {file.uploadedAt.slice(0, 10)}
-                  </small>
-                  {file.note && <p>{file.note}</p>}
-                </div>
-              ))}
-            </div>
-          );
-        })}
-        {files
-          .filter((f) => !DOCUMENT_TYPES.some((t) => t.id === f.documentType))
-          .map((file) => (
-            <div className="employee-detail-file" key={file.id}>
-              <a href={file.url} target="_blank" rel="noreferrer">
-                {file.name}
-              </a>
-              <small>Other document</small>
-            </div>
-          ))}
-      </section>
+            ))}
+        </section>
+      )}
     </div>
   );
 }

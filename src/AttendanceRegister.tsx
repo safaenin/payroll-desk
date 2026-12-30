@@ -1,3 +1,5 @@
+import { logAction } from './teamClient';
+import { useAccess } from './TeamLogin';
 import BulkAttendanceEditor from './BulkAttendanceEditor';
 import { useState, useRef, useEffect } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, Search, X, CalendarDays } from 'lucide-react';
@@ -22,6 +24,7 @@ export default function AttendanceRegister({
   busy: boolean;
   save: (state: State) => Promise<unknown>;
 }) {
+  const { write } = useAccess('Attendance');
   const [bulk, setBulk] = useState(false);
   const [selectedDates, setSelectedDates] = useState<string[]>([]);
   const [code, setCode] = useState('');
@@ -145,6 +148,7 @@ export default function AttendanceRegister({
                   className="employee-attendance-card"
                   key={e.code}
                   onClick={() => {
+                    logAction('Opened', e.code + ' · ' + month, 'Attendance');
                     setCode(e.code);
                     setCalendarMonth(month);
                     setDate('');
@@ -261,7 +265,7 @@ export default function AttendanceRegister({
                 approve a payroll revision.
               </p>
             )}
-            <div className="bulk-attendance-toolbar">
+            <div hidden={!write} className="bulk-attendance-toolbar">
               <div>
                 <strong>{bulk ? 'Select days to update together' : 'Update attendance'}</strong>
                 <p>
@@ -281,6 +285,7 @@ export default function AttendanceRegister({
                   </button>
                 )}
                 <button
+                  hidden={!write}
                   className="secondary"
                   disabled={locked}
                   onClick={() => {
@@ -302,7 +307,11 @@ export default function AttendanceRegister({
                 <div className="attendance-calendar-heading">
                   <h3>{labelMonth(calendarMonth)}</h3>
                   <span>
-                    {bulk ? 'Tap dates to select or deselect' : 'Select a date to add or edit'}
+                    {!write
+                      ? 'Select a date to view attendance'
+                      : bulk
+                        ? 'Tap dates to select or deselect'
+                        : 'Select a date to add or edit'}
                   </span>
                 </div>
                 <div className="attendance-weekdays" aria-hidden="true">
@@ -358,7 +367,7 @@ export default function AttendanceRegister({
                   state={state}
                   code={code}
                   dates={selectedDates}
-                  locked={locked}
+                  locked={locked || !write}
                   save={async (next) => {
                     setSaving(true);
                     try {
@@ -379,12 +388,19 @@ export default function AttendanceRegister({
                   className="attendance-day-editor"
                   onSubmit={(e) => {
                     e.preventDefault();
+                    if (!write) return;
                     void submit();
                   }}
                 >
                   <div className="attendance-editor-heading">
                     <div>
-                      <span>{selected ? 'EDIT ATTENDANCE' : 'ADD ATTENDANCE'}</span>
+                      <span>
+                        {!write
+                          ? 'ATTENDANCE DETAILS'
+                          : selected
+                            ? 'EDIT ATTENDANCE'
+                            : 'ADD ATTENDANCE'}
+                      </span>
                       <h3>
                         {new Date(`${date}T12:00:00Z`).toLocaleDateString('en-IN', {
                           day: 'numeric',
@@ -404,95 +420,113 @@ export default function AttendanceRegister({
                       <X size={17} />
                     </button>
                   </div>
-                  {selected && (
+                  {!write ? (
                     <p>
-                      Saved: {selected.status} · {selected.payable} payable · {selected.role}
+                      {selected
+                        ? [
+                            attendanceLabels[selected.status] || selected.status,
+                            selected.payable + ' payable days',
+                            selected.role,
+                            selected.manualCorrection?.reason,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')
+                        : 'No attendance recorded for this date.'}
                     </p>
-                  )}
-                  <label>
-                    Status
-                    <select
-                      aria-label="Attendance status"
-                      disabled={locked}
-                      value={status}
-                      onChange={(e) => {
-                        setStatus(e.target.value);
-                        setPayable(
-                          e.target.value === 'P' ? '1' : e.target.value === 'HD' ? '0.5' : '0',
-                        );
-                      }}
-                    >
-                      {Object.entries(attendanceLabels).map(([s, l]) => (
-                        <option key={s} value={s}>
-                          {s} — {l}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    Payable days
-                    <input
-                      aria-label="Attendance payable days"
-                      type="number"
-                      min="0"
-                      max="1"
-                      step="0.01"
-                      required
-                      disabled={locked}
-                      value={payable}
-                      onChange={(e) => setPayable(e.target.value)}
-                    />
-                  </label>
-                  <label>
-                    Role on this date
-                    <input
-                      required
-                      disabled={locked}
-                      value={role}
-                      onChange={(e) => setRole(e.target.value)}
-                    />
-                  </label>
-                  <label>
-                    Reason for change
-                    <textarea
-                      required
-                      rows={2}
-                      disabled={locked}
-                      value={reason}
-                      onChange={(e) => setReason(e.target.value)}
-                      placeholder="e.g. Attendance confirmed by manager"
-                    />
-                  </label>
-                  {employee && !employedOn(employee, date) && (
-                    <p className="attendance-notice">
-                      This date is outside active employment. The record will be kept but excluded
-                      from payroll.
-                    </p>
-                  )}
-                  {selected?.manualCorrection && (
-                    <p>Last correction: {selected.manualCorrection.reason}</p>
-                  )}
-                  <p>
-                    Manual corrections are kept on later imports. Payable values come from
-                    muster_payable; review before saving.
-                  </p>
-                  {error && (
-                    <p className="issue" role="alert">
-                      {error}
-                    </p>
-                  )}
-                  <button className="primary" disabled={locked}>
-                    {saving ? 'Saving…' : 'Save attendance'}
-                  </button>
-                  {selected?.manualCorrection && (
-                    <button
-                      type="button"
-                      className="secondary"
-                      disabled={locked || !reason.trim()}
-                      onClick={() => void submit(true)}
-                    >
-                      Allow future imports for this date
-                    </button>
+                  ) : (
+                    <>
+                      {selected && (
+                        <p>
+                          Saved: {selected.status} · {selected.payable} payable · {selected.role}
+                        </p>
+                      )}
+                      <label>
+                        Status
+                        <select
+                          aria-label="Attendance status"
+                          disabled={!write || locked}
+                          value={status}
+                          onChange={(e) => {
+                            setStatus(e.target.value);
+                            setPayable(
+                              e.target.value === 'P' ? '1' : e.target.value === 'HD' ? '0.5' : '0',
+                            );
+                          }}
+                        >
+                          {Object.entries(attendanceLabels).map(([s, l]) => (
+                            <option key={s} value={s}>
+                              {s} — {l}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        Payable days
+                        <input
+                          aria-label="Attendance payable days"
+                          type="number"
+                          min="0"
+                          max="1"
+                          step="0.01"
+                          required
+                          disabled={!write || locked}
+                          value={payable}
+                          onChange={(e) => setPayable(e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        Role on this date
+                        <input
+                          required
+                          disabled={!write || locked}
+                          value={role}
+                          onChange={(e) => setRole(e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        Reason for change
+                        <textarea
+                          required
+                          rows={2}
+                          disabled={!write || locked}
+                          value={reason}
+                          onChange={(e) => setReason(e.target.value)}
+                          placeholder="e.g. Attendance confirmed by manager"
+                        />
+                      </label>
+                      {employee && !employedOn(employee, date) && (
+                        <p className="attendance-notice">
+                          This date is outside active employment. The record will be kept but
+                          excluded from payroll.
+                        </p>
+                      )}
+                      {selected?.manualCorrection && (
+                        <p>Last correction: {selected.manualCorrection.reason}</p>
+                      )}
+                      <p>
+                        Manual corrections are kept on later imports. Payable values come from
+                        muster_payable; review before saving.
+                      </p>
+                      {error && (
+                        <p className="issue" role="alert">
+                          {error}
+                        </p>
+                      )}
+                      <button hidden={!write} className="primary" disabled={!write || locked}>
+                        {saving ? 'Saving…' : 'Save attendance'}
+                      </button>
+                      {selected?.manualCorrection && (
+                        <button
+                          type="button"
+                          className="secondary"
+                          hidden={!write}
+                          disabled={locked || !reason.trim()}
+                          onClick={() => void submit(true)}
+                        >
+                          Allow future imports for this date
+                        </button>
+                      )}
+                    </>
                   )}
                 </form>
               ) : (
@@ -500,8 +534,9 @@ export default function AttendanceRegister({
                   <CalendarDays size={28} />
                   <h3>Select a date</h3>
                   <p>
-                    View its saved attendance or add a missing record. Nothing changes until you
-                    save.
+                    {write
+                      ? 'View saved attendance or add a missing record. Nothing changes until you save.'
+                      : 'View the status, payable days and role recorded for that date.'}
                   </p>
                 </aside>
               )}

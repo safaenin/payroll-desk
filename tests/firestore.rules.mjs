@@ -153,3 +153,31 @@ test('payroll revision must append the exact old version and preserve existing h
     }),
   );
 });
+
+test('workspace admins can only append their own activity, team data stays server-only', async () => {
+  const admin = owner();
+  const clerk = env.authenticatedContext('clerk').firestore();
+  const path = 'teams/' + uid;
+  for (const db of [admin, clerk]) {
+    for (const secret of ['members/clerk', 'sessions/s1', 'private/drive', 'roles/r1']) {
+      await assertFails(getDoc(doc(db, path + '/' + secret)));
+      await assertFails(setDoc(doc(db, path + '/' + secret), { access: 'forged' }));
+    }
+  }
+  const event = path + '/activity/sample';
+  const row = {
+    actorId: uid,
+    actor: 'Test admin',
+    action: 'Saved',
+    area: 'Attendance',
+    target: 'attendance/2026-06',
+    at: new Date().toISOString(),
+    expiresAt: new Date(Date.now() + 365 * 86400000),
+  };
+  await assertFails(setDoc(doc(clerk, event), { ...row, actorId: 'clerk' }));
+  await assertFails(setDoc(doc(admin, event), { ...row, actorId: 'clerk' }));
+  await assertSucceeds(setDoc(doc(admin, event), row));
+  await assertFails(updateDoc(doc(admin, event), { action: 'Deleted' }));
+  await assertFails(deleteDoc(doc(admin, event)));
+  for (const db of [admin, clerk]) await assertFails(getDoc(doc(db, event)));
+});

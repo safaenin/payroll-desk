@@ -1,3 +1,9 @@
+import TeamPanel from './TeamPanel';
+import { SignIn, TeamContext } from './TeamLogin';
+import { areas, type Area } from './team';
+import { teamLogout, request, logAction, setArea } from './teamClient';
+import { ShieldCheck, LogOut as TeamExit } from 'lucide-react';
+import { useContext } from 'react';
 import EmployeeMergeDialog from './EmployeeMergeDialog';
 import { employeeCode, sameEmployee } from './employeeIdentity';
 import EmployeeDetail from './EmployeeDetail';
@@ -76,6 +82,7 @@ import { COMPANY } from './config/company';
 import { watchWorkspace } from './session';
 
 type Page =
+  | 'Team'
   | 'Overview'
   | 'Employees'
   | 'Attendance'
@@ -94,6 +101,7 @@ const pages: { name: Page; icon: typeof Users }[] = [
   { name: 'Documents', icon: FileText },
   { name: 'Expenses', icon: Wallet },
   { name: 'Notes', icon: NotebookPen },
+  { name: 'Team', icon: ShieldCheck },
   { name: 'Settings', icon: SlidersHorizontal },
 ];
 const monthLabel = (month: string) =>
@@ -135,10 +143,20 @@ export default function App() {
   const [payrollPaymentStatus, setPayrollPaymentStatus] = useState('');
   const [statusEmployee, setStatusEmployee] = useState<Employee | null>(null);
   const [employeeStatus, setEmployeeStatus] = useState('active');
+  const member = useContext(TeamContext);
+  const allowed = (name: Page) =>
+    !member ||
+    name === 'Overview' ||
+    (areas.includes(name as Area) &&
+      member.access[name as Area] > 0 &&
+      (name !== 'Payroll' || (member.access.Attendance > 0 && member.access.Employees > 0)));
+  const writable = (name: Page) => !member || member.access[name as Area] === 2;
   const [page, setPage] = useState<Page>('Overview'),
     [state, setState] = useState<State>(emptyState),
     [mode, setMode] = useState<'signed-out' | 'cloud'>('signed-out');
-  const showPayrollMonth = page !== 'Expenses' && page !== 'Notes';
+  const showPayrollMonth = member
+    ? ['Attendance', 'Payroll', 'Advances'].includes(page)
+    : !['Expenses', 'Notes', 'Team'].includes(page);
   const [month, setMonth] = useState(
       () => localStorage.getItem('payroll-selected-month') || today().slice(0, 7),
     ),
@@ -148,6 +166,7 @@ export default function App() {
     [notice, setNotice] = useState(''),
     [busy, setBusy] = useState(false),
     [signedIn, setSignedIn] = useState(false);
+  const [activityIssue, setActivityIssue] = useState<'visible' | 'dismissed' | null>(null);
   const [employee, setEmployee] = useState<Employee | null | undefined>(),
     [adjustCode, setAdjustCode] = useState(''),
     [payCode, setPayCode] = useState(''),
@@ -166,6 +185,28 @@ export default function App() {
     [sessionRetry, setSessionRetry] = useState(0);
   useEffect(() => {
     localStorage.removeItem('payroll-demo-v1');
+    if (member) {
+      let alive = true;
+      setRestoring(true);
+      request<State>('load')
+        .then((data) => {
+          if (!alive) return;
+          setState(data);
+          setMode('cloud');
+          setSignedIn(true);
+          setDriveReady(member.drive);
+          setRestoring(false);
+        })
+        .catch((err) => {
+          if (alive) {
+            setSessionError(err.message);
+            setRestoring(false);
+          }
+        });
+      return () => {
+        alive = false;
+      };
+    }
     if (!auth) {
       setState(emptyState());
       setRestoring(false);
@@ -179,6 +220,7 @@ export default function App() {
         setSessionError('');
       },
       ready: (data) => {
+        logAction('Signed in', '', 'Overview');
         setState(data);
         setMode('cloud');
         setSignedIn(true);
@@ -186,9 +228,13 @@ export default function App() {
         setSessionError('');
       },
       signedOut: () => {
+        setActivityIssue(null);
         setDriveReady(false);
         setState(emptyState());
         setMode('signed-out');
+        setPage('Overview');
+        setDetailCode('');
+        setPayrollDetailCode('');
         setSignedIn(false);
         setRestoring(false);
         setSessionError('');
@@ -204,12 +250,46 @@ export default function App() {
         setRestoring(false);
       },
     });
-  }, [sessionRetry]);
+  }, [sessionRetry, member?.token]);
+  useEffect(() => {
+    if (!signedIn || (member && !allowed(page))) return;
+    setArea(page);
+    if (page !== 'Team') logAction('Viewed', '', page);
+  }, [page, signedIn]);
+  useEffect(() => {
+    const failure = () => setActivityIssue((previous) => previous ?? 'visible');
+    const recorded = () => setActivityIssue(null);
+    const showError = (event: Event) => setError((event as CustomEvent).detail);
+    const print = () =>
+      logAction('Print requested', page === 'Payroll' && slip ? month + ' · ' + slip.code : page);
+    window.addEventListener('team-log-error', failure);
+    window.addEventListener('team-log-ready', recorded);
+    window.addEventListener('team-error', showError);
+    window.addEventListener('beforeprint', print);
+    return () => {
+      window.removeEventListener('team-log-error', failure);
+      window.removeEventListener('team-log-ready', recorded);
+      window.removeEventListener('team-error', showError);
+      window.removeEventListener('beforeprint', print);
+    };
+  }, [month, slip, page]);
+  async function signOut() {
+    if (member) {
+      await teamLogout().catch(() => {});
+      return;
+    }
+    await request('event', { action: 'Signed out', area: 'Overview' }).catch(() => {});
+    await logout();
+  }
+
   useEffect(() => {
     localStorage.setItem('payroll-selected-month', month);
   }, [month]);
-  const draft = useMemo(() => calculate(state, month), [state, month]);
-  const run = state.runs.find((r) => r.month === month),
+  const draft = useMemo(
+    () => (member && !member.access.Payroll ? [] : calculate(state, month)),
+    [state, month, member?.access.Payroll],
+  );
+  const run = (member && !member.access.Payroll ? [] : state.runs).find((r) => r.month === month),
     lines = run?.lines ?? draft;
   const payrollRoles = [...new Set(lines.map((line) => line.role.trim()).filter(Boolean))].sort(
     (a, b) => a.localeCompare(b),
@@ -270,7 +350,32 @@ export default function App() {
     saving.current = true;
     try {
       if (mode !== 'cloud') throw new Error('Sign in before changing company records.');
-      const saved = await saveCloud(previous, next);
+
+      if (!writable(page)) throw Error('Your role has read-only access here.');
+      if (member && page === 'Attendance' && !writable('Employees')) {
+        const unknown = next.employees.filter(
+          (e) => !previous.employees.some((v) => v.code === e.code),
+        );
+        if (unknown.length)
+          throw Error(
+            'Unknown employee codes: ' +
+              unknown
+                .slice(0, 8)
+                .map((e) => e.code)
+                .join(', ') +
+              '. Ask an admin to create their profiles first.',
+          );
+      }
+      const saved = member
+        ? {
+            ...next,
+            ...(await request<{ revision: number }>('save', {
+              area: page,
+              next: { ...next, revision: previous.revision },
+            })),
+          }
+        : await saveCloud(previous, next);
+
       setState(saved);
       setNotice(message);
       return saved;
@@ -287,6 +392,7 @@ export default function App() {
   }
   async function authorizeDrive() {
     setDriveReady(false);
+    if (member) throw Error('Ask an admin to connect company Drive on the Team page.');
     await connectDrive();
     setDriveReady(true);
     setNotice('Google Drive connected. You can upload employee files now.');
@@ -308,6 +414,7 @@ export default function App() {
     }
   }
   function exportPayroll() {
+    logAction('Exported', month + ' payroll CSV', 'Payroll');
     csvDownload(
       [
         [
@@ -391,7 +498,7 @@ export default function App() {
               </button>
               <button
                 className="secondary"
-                onClick={() => void logout().catch((e) => setSessionError(String(e)))}
+                onClick={() => void signOut().catch((e) => setSessionError(String(e)))}
               >
                 Sign out
               </button>
@@ -402,25 +509,25 @@ export default function App() {
     );
   if (!signedIn || mode !== 'cloud')
     return (
+      <SignIn
+        google={() => void task(connect)}
+        busy={busy}
+        error={error}
+        enabled={firebaseConfigured}
+      />
+    );
+  if (member && !allowed(page))
+    return (
       <div className="session-screen">
         <section className="panel">
-          <h1>{COMPANY.name}</h1>
-          <p>Sign in to your company payroll workspace.</p>
-          {!firebaseConfigured && (
-            <p>Add Firebase configuration to .env.local to connect your workspace.</p>
-          )}
-          {error && <p role="alert">{error}</p>}
-          <button
-            className="primary"
-            disabled={!firebaseConfigured || busy}
-            onClick={() => void task(connect)}
-          >
-            Sign in with Google
+          <h1>Access unavailable</h1>
+          <button className="primary" onClick={() => setPage('Overview')}>
+            Back to Overview
           </button>
         </section>
       </div>
     );
-  if (state.employeeDeletion)
+  if (!member && state.employeeDeletion)
     return (
       <div className="session-screen">
         <section className="panel">
@@ -456,7 +563,7 @@ export default function App() {
           >
             Reload progress
           </button>
-          <button className="text-button" disabled={busy} onClick={() => void task(logout)}>
+          <button className="text-button" disabled={busy} onClick={() => void task(signOut)}>
             Sign out
           </button>
         </section>
@@ -483,39 +590,46 @@ export default function App() {
         </div>
         <div className="nav-label">WORKSPACE</div>
         <nav>
-          {pages.map(({ name, icon: Icon }) => (
-            <button
-              key={name}
-              className={page === name ? 'nav-item active' : 'nav-item'}
-              aria-current={page === name ? 'page' : undefined}
-              onClick={() => {
-                setPage(name);
-                setSearch('');
-              }}
-            >
-              <Icon size={19} />
-              {name}
-              {name === 'Employees' && <span className="nav-count">{state.employees.length}</span>}
-            </button>
-          ))}
+          {pages
+            .filter(({ name }) => allowed(name))
+            .map(({ name, icon: Icon }) => (
+              <button
+                key={name}
+                className={page === name ? 'nav-item active' : 'nav-item'}
+                aria-current={page === name ? 'page' : undefined}
+                onClick={() => {
+                  setPage(name);
+                  setSearch('');
+                }}
+              >
+                <Icon size={19} />
+                {name}
+                {name === 'Employees' && (
+                  <span className="nav-count">{state.employees.length}</span>
+                )}
+              </button>
+            ))}
         </nav>
         <div className="sidebar-bottom">
           <div className="local-note">
             <Cloud size={18} />
             <div>
               Firestore connected
-              <small>
-                {mode === 'cloud' ? 'Owner account workspace' : 'Connect your account when ready'}
-              </small>
+              <small>{member?.role ?? 'Admin workspace'}</small>
             </div>
           </div>
-          <button className="profile" onClick={() => setPage('Settings')}>
-            <span className="avatar">PA</span>
+          <button
+            className="profile"
+            onClick={() => (member ? void signOut() : setPage('Settings'))}
+          >
+            <span className="avatar">{member ? member.name.slice(0, 2).toUpperCase() : 'PA'}</span>
             <span>
-              Payroll administrator
-              <small>{mode === 'cloud' ? 'Connected account' : 'Local workspace'}</small>
+              {member?.name ?? 'Payroll administrator'}
+              <small>
+                {member ? 'Sign out' : mode === 'cloud' ? 'Connected account' : 'Local workspace'}
+              </small>
             </span>
-            <SlidersHorizontal size={16} />
+            {member ? <TeamExit size={16} /> : <SlidersHorizontal size={16} />}
           </button>
         </div>
       </aside>
@@ -531,18 +645,20 @@ export default function App() {
             </span>
             <button
               className="icon-button"
-              aria-label="Open setup help"
-              onClick={() => setPage('Settings')}
+              aria-label={member ? 'Sign out' : 'Open setup help'}
+              onClick={() => (member ? void signOut() : setPage('Settings'))}
             >
-              <CircleHelp size={19} />
+              {member ? <TeamExit size={19} /> : <CircleHelp size={19} />}
             </button>
-            <span className="avatar small">PA</span>
+            <span className="avatar small">
+              {member ? member.name.slice(0, 2).toUpperCase() : 'PA'}
+            </span>
           </div>
         </header>
         <main>
           <div className="page-heading">
             <div>
-              {page !== 'Notes' && (
+              {page !== 'Notes' && page !== 'Team' && (
                 <div className="eyebrow">
                   {page === 'Expenses' ? 'YOUR BUSINESS, IN VIEW' : 'YOUR PEOPLE, TAKEN CARE OF'}
                 </div>
@@ -557,7 +673,9 @@ export default function App() {
               <p>
                 {
                   {
-                    Overview: 'A clear view of your team, attendance, and monthly payouts.',
+                    Overview: member
+                      ? 'Choose a work area below.'
+                      : 'A clear view of your team, attendance, and monthly payouts.',
                     Employees: 'One employee record. A complete history of roles and wages.',
                     Attendance: 'Turn daily attendance reports into accurate monthly pay.',
                     Payroll: 'Review earnings, add bonuses, and keep track of every payment.',
@@ -565,12 +683,16 @@ export default function App() {
                     Documents: 'Employee documents and media, stored in Google Drive.',
                     Expenses: 'Track brand purchases, invoices, GST and payments.',
                     Notes: 'Keep plans, ideas, and reminders together for each brand.',
+                    Team: 'Manage members, roles and activity for your company.',
                     Settings: 'Your payroll rules and connected accounts.',
                   }[page]
                 }
               </p>
             </div>
             <div className="heading-actions">
+              {member && page !== 'Overview' && !writable(page) && (
+                <span className="team-badge">Read only</span>
+              )}
               {showPayrollMonth && (
                 <label className="month-picker">
                   <CalendarCheck size={17} />
@@ -584,15 +706,18 @@ export default function App() {
                   />
                 </label>
               )}
-              {showPayrollMonth && page !== 'Settings' && page !== 'Documents' && (
-                <button
-                  className="primary"
-                  onClick={() => fileRef.current?.click()}
-                  disabled={busy}
-                >
-                  <Plus size={17} /> Import attendance
-                </button>
-              )}
+              {showPayrollMonth &&
+                writable('Attendance') &&
+                page !== 'Settings' &&
+                page !== 'Documents' && (
+                  <button
+                    className="primary"
+                    onClick={() => fileRef.current?.click()}
+                    disabled={busy}
+                  >
+                    <Plus size={17} /> Import attendance
+                  </button>
+                )}
             </div>
           </div>
           <input
@@ -606,12 +731,44 @@ export default function App() {
                 void task(async () => {
                   if (f.size > 10 * 1024 * 1024)
                     throw new Error('Attendance files must be under 10 MB.');
-                  setPreview({ rows: await parseAttendance(await f.arrayBuffer()), name: f.name });
+                  const rows = await parseAttendance(await f.arrayBuffer());
+                  if (member && !writable('Employees')) {
+                    const names = new Set(state.employees.map((e) => e.code));
+                    const unknown = [
+                      ...new Set(rows.filter((r) => !names.has(r.code)).map((r) => r.code)),
+                    ];
+                    if (unknown.length)
+                      throw Error(
+                        'Unknown employee codes: ' +
+                          unknown.slice(0, 12).join(', ') +
+                          '. Ask an admin to add these profiles before importing.',
+                      );
+                  }
+                  setPreview({ rows, name: f.name });
                 });
               e.target.value = '';
             }}
           />
 
+          {activityIssue === 'visible' && page !== 'Team' && (
+            <div className="team-log-notice" role="status">
+              <span>
+                Some activity could not be recorded.{' '}
+                {!member && (
+                  <button className="text-button" onClick={() => setPage('Team')}>
+                    Check Team
+                  </button>
+                )}
+              </span>
+              <button
+                type="button"
+                aria-label="Dismiss activity notice"
+                onClick={() => setActivityIssue('dismissed')}
+              >
+                <X size={15} />
+              </button>
+            </div>
+          )}
           {error && (
             <div className="message error" role="alert">
               {error}
@@ -634,7 +791,29 @@ export default function App() {
               Working… Please keep this window open.
             </div>
           )}
-          {page === 'Overview' && (
+          {page === 'Team' && !member && <TeamPanel onRecorded={() => setActivityIssue(null)} />}
+          {member && page === 'Overview' && (
+            <section className="panel team-overview">
+              <div className="section-heading">
+                <h2>Your workspace</h2>
+                <span>{member.role}</span>
+              </div>
+              {!areas.some((a) => member.access[a]) && (
+                <p className="team-empty">Ask an admin to grant your role access to a work area.</p>
+              )}
+              {pages
+                .filter(({ name }) => name !== 'Overview' && allowed(name))
+                .map(({ name, icon: Icon }) => (
+                  <button key={name} onClick={() => setPage(name)}>
+                    <Icon size={18} />
+                    {name}
+                    <small>{writable(name) ? 'Read and write' : 'Read only'}</small>
+                    <ChevronRight size={15} />
+                  </button>
+                ))}
+            </section>
+          )}
+          {page === 'Overview' && !member && (
             <>
               <div className="stats-grid">
                 <Stat
@@ -771,7 +950,10 @@ export default function App() {
                                   <Person
                                     name={e.name}
                                     code={e.code}
-                                    onOpen={() => setDetailCode(e.code)}
+                                    onOpen={() => {
+                                      logAction('Opened', e.code);
+                                      setDetailCode(e.code);
+                                    }}
                                   />
                                 </td>
                                 <td>{r?.role ?? 'Not set'}</td>
@@ -841,18 +1023,22 @@ export default function App() {
                   </h2>
                   <p>Wage changes take effect from the date you choose.</p>
                 </div>
-                <div className="merge-directory-actions">
-                  <button
-                    className="secondary"
-                    disabled={busy || state.employees.length < 2}
-                    onClick={() => setMergeOpen(true)}
-                  >
-                    Merge records
-                  </button>
-                  <button className="primary" onClick={() => setEmployee(null)}>
-                    <Plus size={16} /> Add employee
-                  </button>
-                </div>
+                {writable('Employees') && (
+                  <div className="merge-directory-actions">
+                    <button
+                      className="secondary"
+                      disabled={!!member || busy || state.employees.length < 2}
+                      title={member ? 'Only admins can merge records' : undefined}
+                      hidden={!!member}
+                      onClick={() => setMergeOpen(true)}
+                    >
+                      Merge records
+                    </button>
+                    <button className="primary" onClick={() => setEmployee(null)}>
+                      <Plus size={16} /> Add employee
+                    </button>
+                  </div>
+                )}
               </div>
               <div
                 className="employee-directory-filters"
@@ -968,7 +1154,10 @@ export default function App() {
                             <Person
                               name={e.name}
                               code={e.code}
-                              onOpen={() => setDetailCode(e.code)}
+                              onOpen={() => {
+                                logAction('Opened', e.code);
+                                setDetailCode(e.code);
+                              }}
                             />
                             <span className="directory-sr">
                               {documentCount} of 4 document checks complete
@@ -1013,18 +1202,20 @@ export default function App() {
                             </Badge>
                           </td>
                           <td>
-                            <div className="employee-directory-actions">
-                              <button className="text-button" onClick={() => setEmployee(e)}>
-                                Edit <ChevronRight size={14} />
-                              </button>
-                              <button
-                                className="text-button"
-                                disabled={busy}
-                                onClick={() => setStatusEmployee(e)}
-                              >
-                                {e.active ? 'Mark inactive' : 'Reactivate'}
-                              </button>
-                            </div>
+                            {writable('Employees') && (
+                              <div className="employee-directory-actions">
+                                <button className="text-button" onClick={() => setEmployee(e)}>
+                                  Edit <ChevronRight size={14} />
+                                </button>
+                                <button
+                                  className="text-button"
+                                  disabled={busy}
+                                  onClick={() => setStatusEmployee(e)}
+                                >
+                                  {e.active ? 'Mark inactive' : 'Reactivate'}
+                                </button>
+                              </div>
+                            )}
                           </td>
                         </tr>
                       );
@@ -1327,27 +1518,40 @@ export default function App() {
                               <div className="row-actions payroll-compact-actions">
                                 <button
                                   className="text-button"
-                                  onClick={() => setPayrollDetailCode(l.code)}
+                                  onClick={() => {
+                                    logAction('Opened', l.code + ' · ' + month);
+                                    setPayrollDetailCode(l.code);
+                                  }}
                                 >
                                   Details
                                 </button>
                                 {!run ? (
-                                  <button
-                                    className="text-button"
-                                    onClick={() => setAdjustCode(employeeCode(state, l.code))}
-                                  >
-                                    Adjust
-                                  </button>
+                                  writable('Payroll') && (
+                                    <button
+                                      hidden={!writable('Payroll')}
+                                      className="text-button"
+                                      onClick={() => setAdjustCode(employeeCode(state, l.code))}
+                                    >
+                                      Adjust
+                                    </button>
+                                  )
                                 ) : (
                                   <>
                                     <button
+                                      hidden={!writable('Payroll')}
                                       className="text-button"
                                       onClick={() => setPayCode(l.code)}
-                                      disabled={balance(l.code) <= 0}
+                                      disabled={!writable('Payroll') || balance(l.code) <= 0}
                                     >
                                       Record payment
                                     </button>
-                                    <button className="text-button" onClick={() => setSlip(l)}>
+                                    <button
+                                      className="text-button"
+                                      onClick={() => {
+                                        logAction('Opened', 'Payslip · ' + l.code + ' · ' + month);
+                                        setSlip(l);
+                                      }}
+                                    >
                                       Payslip
                                     </button>
                                   </>
@@ -1366,7 +1570,7 @@ export default function App() {
                     text="Try another name, employee code or role, or clear the filters."
                   />
                 )}
-                {run && (
+                {run && writable('Payroll') && (
                   <PayrollRevision
                     key={month}
                     state={state}
@@ -1384,7 +1588,7 @@ export default function App() {
                     text="Import attendance, enter manual attendance, or add a fixed monthly wage effective for this month."
                   />
                 )}
-                {!run && lines.length > 0 && (
+                {writable('Payroll') && !run && lines.length > 0 && (
                   <div className="approval">
                     <label className="checkbox">
                       <input
@@ -1451,6 +1655,7 @@ export default function App() {
                             <button
                               className="text-button"
                               disabled={busy}
+                              hidden={!writable('Payroll')}
                               onClick={() => setVoidId(p.id)}
                             >
                               Void incorrect payment
@@ -1486,7 +1691,7 @@ export default function App() {
               state={state}
               busy={busy}
               cloud={mode === 'cloud'}
-              connected={driveReady}
+              connected={member ? member.drive : driveReady}
               connect={authorizeDrive}
               save={commit}
               task={task}
@@ -1496,11 +1701,12 @@ export default function App() {
             <ExpensesPanel
               state={state}
               busy={busy}
-              connected={driveReady}
+              connected={member ? member.drive : driveReady}
               connect={authorizeDrive}
               save={commit}
               remove={async (id, progress) => {
                 try {
+                  if (member) throw Error('Only admins can delete expenses.');
                   setState(await deleteExpense(state, id, progress));
                 } catch (error) {
                   try {
@@ -1513,7 +1719,7 @@ export default function App() {
             />
           )}
           {page === 'Notes' && <NotesPanel state={state} busy={busy} save={commit} />}
-          {page === 'Settings' && (
+          {page === 'Settings' && !member && (
             <div className="settings-grid">
               <BonusRoleSettings
                 roles={state.attendanceBonusExclusions}
@@ -1573,7 +1779,7 @@ export default function App() {
                       disabled={busy}
                       onClick={() =>
                         void task(async () => {
-                          await logout();
+                          await signOut();
                           setMode('signed-out');
                           setState(emptyState());
                         })
@@ -1796,6 +2002,7 @@ export default function App() {
                   ))}
                 </details>
                 <button
+                  hidden={!writable('Payroll')}
                   className="secondary"
                   onClick={() => {
                     setAdjustCode(employeeCode(state, line.code));
@@ -1838,7 +2045,7 @@ export default function App() {
           <EmployeeForm
             employee={employee}
             onDelete={
-              employee
+              employee && !member
                 ? () => {
                     setDeleteCode('');
                     setDeleteEmployee(employee);
@@ -2095,6 +2302,17 @@ export default function App() {
             disabled={busy}
             onClick={() =>
               void task(async () => {
+                if (!writable('Employees')) {
+                  const known = new Set(state.employees.map((e) => e.code));
+                  const unknown = [
+                    ...new Set(preview.rows.filter((r) => !known.has(r.code)).map((r) => r.code)),
+                  ];
+                  if (unknown.length)
+                    throw Error(
+                      'Ask an admin to create profiles for these codes before importing: ' +
+                        unknown.slice(0, 15).join(', '),
+                    );
+                }
                 const next = mergeAttendance(state, preview.rows, preview.name);
                 await commit(
                   next,

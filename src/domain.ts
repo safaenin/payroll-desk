@@ -1,16 +1,16 @@
-import { employeeCode, sameEmployee } from './employeeIdentity';
+import { employeeCode, sameEmployee } from './employeeIdentity.ts';
 import {
   employedOn,
   employedInMonth,
   type EmployeeExit,
   type EmployeeExitCorrection,
-} from './employment';
-import { roleEarnsBonus, DEFAULT_BONUS_EXCLUSIONS } from './bonusRoles';
+} from './employment.ts';
+import { roleEarnsBonus, DEFAULT_BONUS_EXCLUSIONS } from './bonusRoles.ts';
 import type { WageCorrection } from './wages';
-import { salaryShares, type SalaryBrandAssignment, type SalaryBrandShare } from './brandPayroll';
+import { salaryShares, type SalaryBrandAssignment, type SalaryBrandShare } from './brandPayroll.ts';
 import type { Business } from './expenses';
-import { PAYROLL_ROLE_INCLUSIONS } from './config/payroll';
-import { recovered, recoveriesFor, type Advance, type Recovery } from './advances';
+import { PAYROLL_ROLE_INCLUSIONS } from './config/payroll.ts';
+import { recovered, recoveriesFor, type Advance, type Recovery } from './advances.ts';
 import type { EmployeeDeletion } from './employeeDeletion';
 
 export type Rate = {

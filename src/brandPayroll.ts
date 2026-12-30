@@ -1,4 +1,4 @@
-import { sameEmployee } from './employeeIdentity';
+import { sameEmployee } from './employeeIdentity.ts';
 import type { Employee, State } from './domain';
 export type SalaryBrandShare = { brandId: string; basisPoints: number };
 export type SalaryBrandAssignment = { from: string; shares: SalaryBrandShare[] };

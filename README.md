@@ -370,3 +370,34 @@ In **Employees → Merge records**, select the previous profile and the current 
 - Saving is one revision-checked Firestore transaction. A stale session or validation error cannot leave a partial merge. Existing Firestore rules support this operation.
 - Recheck affected month-end attendance coverage. Approved salaries change only through the explicit payroll revision workflow. There is no automatic undo operation for a merge.
 - Existing Drive files keep their folders. The existing document organization action can move linked files into the current employee folder without changing file IDs.
+
+## Role Based Team
+
+**Use Node 24.** The Vite dev server serves the app and the Team API on the same origin. Run `npm ci` and `npm run dev` and sign in with an authorized Google admin. Open **Team → Roles**, create a role, then use **Members → Add member**. Share the displayed account ID, username, and temporary password privately. The temporary password is shown once, expires after 24 hours and must be changed at the next sign-in. Use **Reset password** to issue another one.
+
+### Configure the service
+
+1. Keep the Firebase web settings and owner UID from the existing setup. The server uses `VITE_FIREBASE_PROJECT_ID`, `VITE_OWNER_UID`, and the optional comma-separated `VITE_ADMIN_UIDS`. Keep these admin UIDs aligned with the owner function in `firestore.rules`. Admins sign in with Google. Each server instance serves one parent workspace. By default the workspace owner UID is the account ID. To show a shorter ID on the Team page, set the server variable `TEAM_ACCOUNT_ID` before inviting anyone. Route each company to its own deployment.
+2. Provide Firebase Admin application default credentials with access to the configured Firestore project. Use a runtime service identity in production. For development, use authorized local application credentials or set `GOOGLE_APPLICATION_CREDENTIALS` to a path outside the repo. Keep server credentials and Drive secrets out of all VITE_ variables. Place non-public local values in the ignored `.env.local` and restart after changes.
+3. Publish the updated Firestore rules for the intended project before rolling out the client. They allow existing Google admins to append their own activity entry in the same transaction as a save. The API owns team logins, roles, sessions, and activity reads. Team logins receive a scoped session and use the API for company records. They have no direct Firestore account. Keep the `teams` collection private.
+4. For documents and expense invoices, enable the Google Drive API and configure a web OAuth client with the same client ID used for existing uploads. Set server-only `DRIVE_CLIENT_ID`, `DRIVE_CLIENT_SECRET`, and `DRIVE_REDIRECT_URI`. Register the exact URI including the `/api/team/drive/callback` path on the payroll origin. In **Team**, click **Connect company Drive** and authorize the company account. Refresh Team afterward. Check one previously uploaded document and invoice with a test role. Files owned by other uploaders may need to be made available to the connected company account. The app checks membership and the requested file link before serving a download.
+5. For production, serve the Vite build and forward `/api/team/*` on the same HTTPS origin to `npm run team:server`. The service defaults to `127.0.0.1:8080`; use `TEAM_HOST` and `PORT` for the deployment. Forward Authorization headers and allow JSON requests up to 12 MiB for uploads. Keep request bodies, authorization headers and OAuth query strings out of proxy logs. Apply request rate limits to the login route at the proxy. The service starts cleanup on startup and repeats it daily. For deployments that scale to zero, schedule `npm run team:cleanup` daily with the same server environment. History queries exclude entries older than 12 months even between cleanup runs.
+6. Run a trial with isolated employee codes before rollout. Check attendance entries, a denied Payroll request, a company file download, role changes on two devices and activity as an admin. If access must be suspended, block team API traffic and revoke member access from Team before re-enabling the route.
+
+### When payroll works but Team says Firestore denied access
+
+Google sign-in authorizes the admin in the browser. The Team service runs separately and uses its own application credentials to read members and write activity. The browser’s Firebase admin UID list does not grant this server access.
+
+1. Check that the Google identity provided to the Team server can use Firestore in the project configured by `VITE_FIREBASE_PROJECT_ID`. The server needs to read and write records and run transactions. A browser sign-out or a different default project in the CLI alone cannot grant that access.
+2. For this workspace only, use `GOOGLE_APPLICATION_CREDENTIALS` in `.env.local` to point to the absolute path of a credential file already authorized for this project. Keep it outside the repository. Application default credentials may already be configured for a different workspace on the same computer.
+3. Restart the Team server or Vite and open **Team**. Click **Retry**, then check **Activity** for the new Team view. Entries that failed to record during the outage will be missing.
+
+### Test with isolated records
+
+Use a local Firestore emulator and a demo project. The following command starts the emulator for the tests and exits when they finish.
+
+```sh
+firebase emulators:exec --only firestore --project demo-payroll-team "npx vitest run tests/team.integration.test.ts tests/team.permissions.test.ts"
+```
+
+The integration tests use synthetic logins, mocked Google token verification and mocked Drive responses. For manual verification, keep the app on one origin and check that a restricted member's browser receives only permitted data. Activity captures app-level opens, edits, transfers, exports and print requests. The app can record the print request even when the user cancels the system print dialog.

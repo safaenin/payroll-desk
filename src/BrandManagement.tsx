@@ -1,3 +1,4 @@
+import { useAccess } from './TeamLogin';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Building2, Tags, Plus, Pencil } from 'lucide-react';
 import {
@@ -16,6 +17,7 @@ type Props = {
   task: (fn: () => Promise<unknown>) => Promise<void>;
 };
 export default function BrandManagement({ business: b, busy, persist, task }: Props) {
+  const { write, admin } = useAccess('Expenses');
   const [section, setSection] = useState<'brands' | 'businesses'>('brands');
   const [brand, setBrand] = useState<Brand | null>(null),
     [registration, setRegistration] = useState<Registration | null>(null),
@@ -46,6 +48,7 @@ export default function BrandManagement({ business: b, busy, persist, task }: Pr
             <p>One legal business and GSTIN can be shared by multiple brands.</p>
           </div>
           <button
+            hidden={!write}
             className="primary"
             disabled={busy}
             onClick={() =>
@@ -86,6 +89,7 @@ export default function BrandManagement({ business: b, busy, persist, task }: Pr
                     <span className="brand-mark">{item.name.slice(0, 2).toUpperCase()}</span>
                     <h3>{item.name}</h3>
                     <button
+                      hidden={!write}
                       className="icon-button"
                       aria-label={`Edit ${item.name}`}
                       disabled={busy}
@@ -123,7 +127,12 @@ export default function BrandManagement({ business: b, busy, persist, task }: Pr
                   Create Basickwear or another brand and choose its legal business. You can reuse
                   that business for every brand it owns.
                 </p>
-                <button className="primary" disabled={busy} onClick={() => editBrand()}>
+                <button
+                  hidden={!write}
+                  className="primary"
+                  disabled={busy}
+                  onClick={() => editBrand()}
+                >
                   Add brand
                 </button>
               </div>
@@ -137,6 +146,7 @@ export default function BrandManagement({ business: b, busy, persist, task }: Pr
                   <Building2 size={22} />
                   <h3>{r.name}</h3>
                   <button
+                    hidden={!write}
                     className="icon-button"
                     aria-label={`Edit ${r.name}`}
                     disabled={busy}
@@ -323,7 +333,12 @@ export default function BrandManagement({ business: b, busy, persist, task }: Pr
                 </p>
               )}
               <div className="setup-dialog-actions">
-                <button type="button" className="secondary" onClick={() => setRegistration(null)}>
+                <button
+                  hidden={!write}
+                  type="button"
+                  className="secondary"
+                  onClick={() => setRegistration(null)}
+                >
                   Cancel
                 </button>
                 <button className="primary">Save legal business</button>
