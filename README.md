@@ -405,10 +405,13 @@ Google sign-in authorizes the admin in the browser. The Team service runs separa
 
 ### Test with isolated records
 
-Use a local Firestore emulator and a demo project. The following command starts the emulator for the tests and exits when they finish.
+Run `npm test` for the client-side upload and download checks, owner sign-in, permissions and Worker routing. Run `npm run test:rules` too for the Firestore rules and Team HTTP tests. The latter requires the Firebase CLI and Java and stops its local emulator when the tests finish.
 
 ```sh
-firebase emulators:exec --only firestore --project demo-payroll-team "npx vitest run tests/team.integration.test.ts tests/team.permissions.test.ts"
+npm test
+npm run test:rules
 ```
 
-The integration tests use synthetic logins, mocked Google token verification and mocked Drive responses. For manual verification, keep the app on one origin and check that a restricted member's browser receives only permitted data. Activity captures app-level opens, edits, transfers, exports and print requests. The app can record the print request even when the user cancels the system print dialog.
+The Team tests use synthetic accounts and simulated Google responses. They exercise all three permission levels independently for Documents and Expenses, including opening existing attachments, saving uploads, and downloading them as a different authorized member. They reject unrelated accounts, shared folders and unlinked files. These tests run without production credentials. Google’s actual ownership and sharing settings require a separate live check.
+
+For manual verification, keep the app on one origin and check that a restricted member's browser receives only permitted data. Activity captures app-level opens, edits, transfers, exports and print requests. The app can record the print request even when the user cancels the system print dialog.

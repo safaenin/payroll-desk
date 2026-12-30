@@ -43,7 +43,89 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
 });
+it.each(['Documents', 'Expenses'] as const)(
+  'sends a member’s %s uploads only to the Team service, even with an owner token in memory',
+  async (area) => {
+    const storage = await import('./storage');
+    mocks.fetch.mockResolvedValueOnce(Response.json({ files: [] }));
+    await storage.connectDrive();
+    mocks.fetch.mockClear();
+    const target = area === 'Documents' ? 'E1' : 'expense1';
+    const file = new File(['test'], 'upload.pdf', { type: 'application/pdf' });
+    vi.stubGlobal('sessionStorage', { getItem: () => 'member-session' });
+    vi.stubGlobal(
+      'FileReader',
+      class {
+        result = 'data:application/pdf;base64,dGVzdA==';
+        onload?: () => void;
+        readAsDataURL(input: File) {
+          expect(input).toBe(file);
+          this.onload?.();
+        }
+      },
+    );
+    const reference = { id: 'new-id', name: file.name, url: '#company-file' };
+    mocks.fetch.mockResolvedValueOnce(Response.json(reference));
+    const result =
+      area === 'Documents'
+        ? await storage.uploadDrive(file, target)
+        : await storage.uploadExpenseInvoice(file, target, []);
+    expect(result).toMatchObject(reference);
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+    const [url, options] = mocks.fetch.mock.calls[0];
+    expect(url).toBe('/api/team/drive/upload');
+    expect(options.headers.Authorization).toBe('Team member-session');
+    expect(JSON.parse(options.body)).toEqual({
+      area,
+      target,
+      name: file.name,
+      type: file.type,
+      bytes: 'dGVzdA==',
+    });
+  },
+);
+
+it.each(['Documents', 'Expenses'] as const)(
+  'opens an existing %s file through a member session and releases the download link',
+  async (area) => {
+    vi.useFakeTimers();
+    vi.stubGlobal('sessionStorage', { getItem: () => 'member-session' });
+    const link = { href: '', download: '', click: vi.fn() };
+    vi.stubGlobal('document', { createElement: () => link });
+    const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:company-fixture');
+    const release = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    mocks.fetch.mockResolvedValueOnce(
+      new Response('existing fixture', {
+        headers: { 'Content-Type': 'application/pdf' },
+      }),
+    );
+    const { openFile } = await import('./teamClient');
+    const preventDefault = vi.fn();
+    openFile(
+      { preventDefault } as unknown as React.MouseEvent<HTMLAnchorElement>,
+      area,
+      'existing-id',
+      'sample.pdf',
+    );
+    expect(preventDefault).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(link.click).toHaveBeenCalledOnce());
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+    const [url, options] = mocks.fetch.mock.calls[0];
+    expect(url).toBe('/api/team/drive/file');
+    expect(options.headers.Authorization).toBe('Team member-session');
+    expect(JSON.parse(options.body)).toEqual({ area, id: 'existing-id' });
+    const [download] = create.mock.calls[0];
+    expect(download).toBeInstanceOf(Blob);
+    expect(await (download as Blob).text()).toBe('existing fixture');
+    expect(link).toMatchObject({ href: 'blob:company-fixture', download: 'sample.pdf' });
+    vi.advanceTimersByTime(60000);
+    expect(release).toHaveBeenCalledWith('blob:company-fixture');
+  },
+);
+
 it('blocks other workspace admins from selecting their own Drive', async () => {
   vi.stubEnv('VITE_OWNER_UID', 'company-owner');
   vi.stubEnv('VITE_ADMIN_UIDS', 'owner');
