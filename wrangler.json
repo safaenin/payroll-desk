@@ -1,0 +1,15 @@
+{
+  "name": "payroll-desk",
+  "main": "worker/index.ts",
+  "keep_vars": true,
+  "compatibility_date": "2026-04-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/team", "/api/team/*"]
+  },
+  "vars": {
+    "TEAM_API_ORIGIN": "https://payroll-team-1006615280519.asia-south1.run.app"
+  }
+}

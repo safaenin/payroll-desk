@@ -6,4 +6,6 @@ dist/
 .DS_Store
 
 .firebase/
+.wrangler/
+.dev.vars*
 *-debug.log

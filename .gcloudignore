@@ -1,0 +1,15 @@
+# Only send the Team server and its shared TypeScript modules to Cloud Build.
+*
+!Dockerfile
+!package.json
+!package-lock.json
+!server/
+server/*
+!server/*.ts
+!src/
+src/*
+!src/*.ts
+!src/config/
+src/config/*
+!src/config/payroll.ts
+*.test.ts

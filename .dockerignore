@@ -1,0 +1,13 @@
+*
+!package.json
+!package-lock.json
+!server/
+server/*
+!server/*.ts
+!src/
+src/*
+!src/*.ts
+!src/config/
+src/config/*
+!src/config/payroll.ts
+*.test.ts
